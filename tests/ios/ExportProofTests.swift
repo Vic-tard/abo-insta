@@ -1,6 +1,6 @@
 // Tests de la preuve de demande d'export (FOU-121).
-// Une demande n'est confirmée que si la touche « Commencer l'exportation » a été vue ET qu'une ligne « En attente »
-// de plus, datée d'aujourd'hui, est apparue. Sinon : « à vérifier » (jamais une réussite ni un échec inventés).
+// Une demande est confirmée quand, après le résumé, une ligne « En attente » de plus qu'avant, datée d'aujourd'hui, est apparue
+// (build 26 : la touche « Commencer l'exportation » vue n'est plus exigée). Sinon : « à vérifier » ou rien (jamais inventé).
 // Compilé avec le bloc EXPORT-PROOF de WebViewController.swift par scripts/test-export-proof.sh.
 import Foundation
 
@@ -42,10 +42,18 @@ check(verdict(late, [old]) == .toCheck, "ancienne ligne (2 novembre) arrivée en
 check(verdict(late, [old], tapped: false) == .toCheck, "ancienne ligne arrivée en retard, sans touche : à vérifier")
 check(verdict(late, [old, today]) == .confirmed, "puis la vraie nouvelle ligne arrive : confirmé")
 
-// 4. Relecture ChatGPT, point 2 : une nouvelle ligne d'aujourd'hui mais la touche « Commencer » n'a pas été vue.
+// 4. Build 26 (29 nov., Victor, vidéo du 27 nov. 14 h 28) : une nouvelle ligne d'aujourd'hui, la touche « Commencer » pas vue.
+//    Avant : « à vérifier » (relecture ChatGPT, point 2), et le retour tombait sur « Vérifions ta demande » alors que la ligne
+//    « Demandée le 27/11/2026 » était à l'écran. Maintenant : une ligne DE PLUS qu'avant le parcours, datée d'aujourd'hui, confirme.
 var noTap = ExportProof()
 noTap.saw([], now: now, calendar: cal); noTap.freeze()
-check(verdict(noTap, [today], tapped: false) == .toCheck, "ligne d'aujourd'hui sans touche vue : à vérifier")
+check(verdict(noTap, [today], tapped: false) == .confirmed, "ligne d'aujourd'hui de plus, touche pas vue : confirmé (build 26)")
+check(verdict(noTap, [old], tapped: false) == .toCheck, "ligne d'un autre jour de plus, touche pas vue : toujours à vérifier")
+check(verdict(noTap, [], tapped: false) == .none, "aucune ligne de plus : rien")
+var noRef = ExportProof()
+noRef.freeze()
+check(verdict(noRef, [today], tapped: false) == .none, "liste jamais lue avant la demande : rien n'est prouvé (pas de référence)")
+check(noTap.summary.contains("figée") && noRef.summary.contains("jamais lue"), "résumé du journal : référence et état")
 
 // 5. Une ancienne demande déjà en cours, vue dès le départ.
 var pending = ExportProof()

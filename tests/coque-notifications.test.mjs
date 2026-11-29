@@ -83,8 +83,8 @@ test("« prêt » vient de la preuve ReadyProof, plus du décompte des « Télé
   assert.match(web, /if verdict == \.ready \{ self\.markReady\(\) \}/);
 });
 
-test("pont page ⇄ coque : version 12, zyeutoNotif, zyeutoWatch, actions notif", () => {
-  assert.match(web, /window\.ZYEUTO_APP = \{ version: 12,/);
+test("pont page ⇄ coque : version 13, zyeutoNotif, zyeutoWatch, actions notif", () => {
+  assert.match(web, /window\.ZYEUTO_APP = \{ version: 13,/);
   assert.match(web, /window\.zyeutoNotif && window\.zyeutoNotif\(/);
   assert.match(web, /window\.zyeutoWatch && window\.zyeutoWatch\(/);
   for (const a of ["ask", "settings", "check"]) assert.match(web, new RegExp(`case "${a}":`));
@@ -209,7 +209,7 @@ test("relecture ChatGPT (18 nov., 14 h 09) : Instagram fermé sans preuve, la pa
   assert.match(unsure, /ExportWatcher\.shared\.leftUnsure\(acct: acct\)/);
   assert.doesNotMatch(unsure, /\.requested\(/);
   const left = web.slice(web.indexOf("func leftUnsure(acct: String?)"), web.indexOf("private func confirmUnsure()"));
-  assert.match(left, /if isWaiting, !store\.bool\(forKey: Key\.unsure\) \{ return \}/, "une demande prouvée n'est jamais rétrogradée");
+  assert.match(left, /if isWaiting, !store\.bool\(forKey: Key\.unsure\) \{ ExportWatcher\.log\("[^"]*"\); return \}/, "une demande prouvée n'est jamais rétrogradée");
   assert.match(left, /store\.set\(true, forKey: Key\.askedShown\)/, "jamais « C'est demandé »");
   assert.match(left, /proof = ReadyProof\(day: now\)/, "aucune référence : « prêt » exige toujours la preuve ReadyProof");
   // Confirmée quand la référence est fixée (carte « En attente » du jour, lue deux fois) : mêmes échéances, texte « Où en est ton export ? ».
@@ -280,4 +280,28 @@ test("vidéo build 22 (21 nov.) : « Télécharger » vu sans changement de verd
   assert.match(rec, /verdict != getVerdict \|\| fileChanged \{ getVerdict = verdict; showStep\(\) \}/, "suivi en cours : redessin aussi si le fichier vu change");
   assert.match(rec, /!watcher\.isWaiting, !requesting, !downloading, fileChanged \{ showStep\(\) \}/, "sans suivi : redessin aussi");
   assert.doesNotMatch(rec, /markReady|guardIsReady\(\)\s*\}?\s*$/, "aucune preuve « prêt » fabriquée ici");
+});
+
+// Build 26 (29 nov., Victor) : diagnostic copiable, plan B, retour d'Instagram.
+test("build 26 : journal gardé sur le téléphone, « Copier le diagnostic » sans pseudo", () => {
+  assert.match(web, /case "diag":/);
+  assert.match(web, /UIPasteboard\.general\.string = text/);
+  assert.match(web, /static let journalKey = "zy\.diag\.journal"/);
+  // Le journal n'est pas dans Key.all : il survit à la fin d'une demande.
+  const all = web.slice(web.indexOf("static var all: [String]"), web.indexOf("+ legacy", web.indexOf("static var all: [String]")));
+  assert.doesNotMatch(all, /journal/);
+  // Jamais le texte des lignes d'Instagram (qui contient le pseudo) : seulement des nombres et des dates d'expiration.
+  const rec = web.slice(web.indexOf("fileprivate func received(_ body"), web.indexOf("let v = observe(", web.indexOf("fileprivate func received(_ body")));
+  assert.doesNotMatch(rec, /log\([^\n]*(rows|ready)\.joined/);
+  assert.match(rec, /ReadyProof\.expiry\(\$0\)/);
+});
+
+test("build 26 : plan B seulement après une notification touchée et un verdict inconnu (jamais hors ligne)", () => {
+  assert.match(web, /if tap, verdict == \.unknown \{ self\.onPlanB\?\(\) \}/);
+  assert.match(web, /fromTap = true\n\s*check\("notification touchée"\)/);
+  assert.match(web, /window\.zyeutoMeta && window\.zyeutoMeta\('planB'\)/);
+});
+
+test("build 26 : « Commencer l'exportation » touché fige la référence de la preuve", () => {
+  assert.equal((web.match(/sentAt = Date\(\)\n(\s*\/\/[^\n]*\n)?\s*proof\.freeze\(\)/g) || []).length, 2);
 });
