@@ -1641,12 +1641,6 @@ if (!window.ZYEUTO_APP) {
   /* Le zieuteur : la moitié de sa tête dépasse du bord de l'écran, son bras attrape la roue */
   .wp-guy { position: absolute; right: -62px; width: 124px; aspect-ratio: 1; z-index: 3; filter: drop-shadow(-4px 8px 12px rgb(46 35 40 / .25)); }
   .wp-guy svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  .wp-arm { position: absolute; z-index: 2; height: 15px; margin-top: -7.5px; border-radius: 99px; background: var(--skin, #fff); box-shadow: 0 0 0 2px rgb(46 35 40 / .08), 0 6px 10px rgb(46 35 40 / .18);
-    transform-origin: 0 50%; transform: rotate(calc(var(--a, 0deg) + var(--da, 0deg))); transition: transform .3s cubic-bezier(.3,1.4,.5,1); }
-  .wp-hand { position: absolute; right: -9px; top: 50%; width: 24px; height: 22px; margin-top: -11px; border-radius: 45%; background: var(--skin, #fff); box-shadow: 0 0 0 2px rgb(46 35 40 / .08); }
-  .wp-stage:not(.ready) .wp-arm { visibility: hidden; }
-  .wp-stage.push .wp-arm { --da: 9deg; transition: transform .16s ease-in; }
-  .wp-stage.swing .wp-arm { --da: -20deg; transition: transform .2s cubic-bezier(.3,1.5,.5,1); }
   @media (prefers-reduced-motion: no-preference) {
     .wb-rays { animation: ztSpin 50s linear infinite; }
     .wb-bulb { animation: wbBlink 1.2s steps(1) infinite; }
@@ -2805,6 +2799,9 @@ if (!window.ZYEUTO_APP) {
 
   /* ---------- Pages plein écran (listes, réglages, imports) ---------- */
   html.bbx .st-page { --grp: var(--surface); --coral: var(--link); --st-ic-bg: #E4DBFB; --st-ic-ink: #5B45B0; --ring: #F2A8C6; background: var(--bg); }
+  /* Anneau de la photo : rose sur un compte gratuit, en clair comme en sombre (l'or reste à Zieuton Plus). */
+  @media (prefers-color-scheme: dark) { html.bbx:not([data-theme="light"]) .st-page { --ring: #D98AAE; } }
+  html.bbx[data-theme="dark"] .st-page { --ring: #D98AAE; }
   html.bbx .st-back { display: inline-flex; align-items: center; gap: 4px; min-height: 42px; padding: 0 14px 0 10px; margin: 4px 0 8px; border-radius: 14px; background: var(--surface); color: var(--ink); font: 900 15px var(--round); box-shadow: var(--card-sh); }
   html.bbx .st-in h1 { font: 400 32px/1.08 var(--bb-t); color: var(--ink); margin: 6px 2px 18px; }
   html.bbx .st-label { font: 900 12.5px var(--round); color: var(--muted); }
@@ -3096,7 +3093,29 @@ if (!window.ZYEUTO_APP) {
   html.bbx #zy-anni-card.anni-lux { background: var(--pn) !important; border-radius: 30px; }
 
   /* ---------- Roue du jour (ambre) et Pronostics (lilas) : pages claires, encre prune ---------- */
-  html.bbx #wheel-page.bilan.fullpage { background: linear-gradient(175deg, #FCEBD2 0%, #F6C98A 100%); }
+  /* Roue du jour (29 nov., Victor) : fond rose poudré (prune en sombre), halo discret, roue rose et corail.
+     Le zieuteur regarde depuis le coin, derrière son rebord prune, à l'écart de la roue, de la flèche et du bouton. */
+  html.bbx #wheel-page.bilan.fullpage { background: linear-gradient(175deg, #FCEEF3 0%, #F6CFDD 100%); }
+  html.bbx .wp-stage { --wb: min(268px, 64vw); padding: 30px 0 58px; }
+  html.bbx .wb-rays { inset: -20%; background: radial-gradient(circle, rgb(255 255 255 / .75) 0%, rgb(255 236 243 / .55) 38%, rgb(242 168 198 / .25) 55%, rgb(242 168 198 / 0) 70%); -webkit-mask: none; mask: none; animation: none !important; }
+  html.bbx .wb-rim { box-shadow: 0 16px 32px rgb(69 28 49 / .22), inset 0 2px 0 rgb(255 255 255 / .7), inset 0 -3px 0 rgb(0 0 0 / .15); }
+  html.bbx .wb-n { display: inline-block; font: inherit; }
+  html.bbx .wp-guy { right: max(6px, calc(50% - var(--wb) / 2 - 110px)); bottom: 0; top: auto !important; width: clamp(100px, 28vw, 120px); filter: drop-shadow(0 8px 12px rgb(69 28 49 / .2)); }
+  html.bbx .wp-guy .bb-av { border-radius: 0 0 14px 14px; }
+  @media (prefers-color-scheme: dark) {
+    html.bbx:not([data-theme="light"]) #wheel-page.bilan.fullpage { background: linear-gradient(175deg, #3B162B 0%, #24101B 100%); }
+    html.bbx:not([data-theme="light"]) #wheel-page .fp-head p { color: #FBE6EE; }
+    html.bbx:not([data-theme="light"]) #wheel-page .fp-back { background: #4A1F37; color: #FBE6EE; }
+    html.bbx:not([data-theme="light"]) #wheel-page .wb-rays { background: radial-gradient(circle, rgb(242 168 198 / .3) 0%, rgb(242 168 198 / .14) 45%, rgb(242 168 198 / 0) 70%); }
+    html.bbx:not([data-theme="light"]) #wheel-page .wb-go { background: #FBE6EE !important; color: #451C31 !important; box-shadow: 0 10px 22px rgb(0 0 0 / .3) !important; }
+    html.bbx:not([data-theme="light"]) #wheel-page .wb-res.win { background: #F2A8C6; color: #451C31; }
+  }
+  html.bbx[data-theme="dark"] #wheel-page.bilan.fullpage { background: linear-gradient(175deg, #3B162B 0%, #24101B 100%); }
+  html.bbx[data-theme="dark"] #wheel-page .fp-head p { color: #FBE6EE; }
+  html.bbx[data-theme="dark"] #wheel-page .fp-back { background: #4A1F37; color: #FBE6EE; }
+  html.bbx[data-theme="dark"] #wheel-page .wb-rays { background: radial-gradient(circle, rgb(242 168 198 / .3) 0%, rgb(242 168 198 / .14) 45%, rgb(242 168 198 / 0) 70%); }
+  html.bbx[data-theme="dark"] #wheel-page .wb-go { background: #FBE6EE !important; color: #451C31 !important; box-shadow: 0 10px 22px rgb(0 0 0 / .3) !important; }
+  html.bbx[data-theme="dark"] #wheel-page .wb-res.win { background: #F2A8C6; color: #451C31; }
   html.bbx #prono-page.bilan.fullpage { background: linear-gradient(175deg, #EEE8FD 0%, #C4B5F2 100%); }
   html.bbx .game-page .card, html.bbx .game-page .fp-head p { color: #451C31; }
   html.bbx .game-page .fp-back { background: #FFF7FA; color: #451C31; box-shadow: 0 4px 10px rgb(69 28 49 / .1); }
@@ -3170,7 +3189,19 @@ if (!window.ZYEUTO_APP) {
   html.bbx .mock-row { color: #451C31; } html.bbx .mock-row small { color: #C9503D; } html.bbx .mock-row small.up { color: #23865F; }
   html.bbx .dots i { background: var(--bb-line); } html.bbx .dots i.on { background: var(--ink); }
   html.bbx .onb-foot .btn { border-radius: 22px; min-height: 60px; font-size: 20px; }
-  html.bbx .onb .bb-perch > .bb-pk { right: 18px; width: 100px; }
+  /* Zieuteur à la loupe : tête entière, pattes sur un rebord prune posé sur la carte. La page défile si l'écran est court
+     (centrée par les marges auto, pour ne jamais couper le haut). */
+  html.bbx .onb-slide { justify-content: flex-start; overflow-y: auto; overscroll-behavior-y: contain; padding-top: 6px; padding-bottom: 10px; }
+  html.bbx .onb-slide > * { flex-shrink: 0; }
+  html.bbx .onb-slide > :first-child { margin-top: auto; }
+  html.bbx .onb-slide > :last-child { margin-bottom: auto; }
+  html.bbx .onb .bb-perch { height: auto; align-self: flex-end; width: 104px; margin: 0 14px -18px 0; }
+  html.bbx .onb .bb-perch .bb-mur { left: -6%; right: -6%; border-radius: 12px 12px 6px 6px; }
+  @media (max-height: 700px) {
+    html.bbx .onb-slide { gap: 12px; }
+    html.bbx .onb-art { min-height: 0; padding: 14px; }
+    html.bbx .onb .bb-perch { width: 88px; margin-bottom: -12px; }
+  }
 
   /* ---------- Visite de la démo (bulles) ---------- */
   html.bbx .dt-ring { box-shadow: 0 0 0 3px #FFF7FA, 0 0 0 7px var(--cat-recent), 0 0 0 9999px rgb(35 17 27 / .6); border-radius: 30px; }
@@ -6539,7 +6570,8 @@ const bbMini = (pose) => `<span class="bb-mini">${bbFit(pose, 0, 100, 80, .9)}<s
 // Cadre : largeur du corps × 0,635 ; le bas du cadre (le bord de la carte) cache le même bout de patte que le mur.
 const bbPeek = (pose) => `<span class="bb-pk">${bbFit(pose, 0, 100, 63.5 + BB_PAW * 100, .635)}</span>`;
 // Perchoirs posés dans la page (data-perch="p07") : remplis une fois au démarrage, jamais touchables.
-document.querySelectorAll("[data-perch]").forEach((e) => { e.innerHTML = bbPeek(e.dataset.perch); });
+// Présentation : le zieuteur entier, pattes posées sur un petit rebord prune juste au-dessus de la carte de couleur.
+document.querySelectorAll("[data-perch]").forEach((e) => { e.innerHTML = e.closest(".onb") ? bbMini(e.dataset.perch) : bbPeek(e.dataset.perch); });
 // L'écran apparaît petit à petit seulement quand on y arrive, pas quand il se redessine (chaque minute pendant l'attente).
 let bbShown = "", vaShown = "";
 function bbFresh(k) { const f = k !== bbShown; bbShown = k; return f ? " bb-fresh" : ""; }
@@ -6878,7 +6910,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-11-27-1541";
+const BUILD = "2026-11-29-1226";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7887,6 +7919,10 @@ const LOOKS = [
   { id: "aurora", slot: "bg", name: "Fond aurore", lvl: 27, bg: ["#3fb79a", "#8a6be0"] },
   { id: "goldbg", slot: "bg", name: "Fond or", lvl: 30, bg: ["#c7891d", "#f6d06a"], stars: true },
 ];
+// Accessoires réservés aux animateurs des jeux (jamais proposés dans Mon zieuteur). L'or reste à Zieuton Plus : auréole lilas sinon.
+const GAME_ITEMS = [
+  { id: "halo-lilas", slot: "hat", svg: `<ellipse cx="50" cy="17" rx="19" ry="5.5" fill="none" stroke="#c9b8f7" stroke-width="7" stroke-opacity=".35"/><ellipse cx="50" cy="17" rx="19" ry="5.5" fill="none" stroke="#a28be3" stroke-width="3.4"/><path d="M36 15c4-2 10-3 15-3" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.4" stroke-linecap="round"/>` },
+];
 const SLOTS = { hat: "Chapeau", eyes: "Yeux", face: "Visage", wall: "Mur", bg: "Fond" };
 function plusGold() { try { return hasPlus(); } catch { return false; } }
 // 27 nov. (Victor) : tout le zieuteur est en 3D, partout, jeux compris. Le bonhomme de l'utilisateur, ses accessoires
@@ -7896,7 +7932,7 @@ function plusGold() { try { return hasPlus(); } catch { return false; } }
 const BB_EYES = { p01: [102.7, 139, 198.7, 139, 27], p03: [126.9, 142.1, 239.7, 142.1, 12], p05: [92.2, 148.4, 207.2, 142.4, 28], p08: [104.8, 125.7, 196.2, 114.4, 30] };
 let avatarN = 0;
 function bbAvatar(look = {}, gold = false, { pose = "p01", wall = true, bg = true, m = "" } = {}) {
-  const get = (slot) => LOOKS.find((x) => x.id === look[slot] && x.slot === slot);
+  const get = (slot) => LOOKS.find((x) => x.id === look[slot] && x.slot === slot) || GAME_ITEMS.find((x) => x.id === look[slot] && x.slot === slot);
   const hat = get("hat"), eyes = get("eyes"), face = get("face"), wl = get("wall"), bgl = bg ? get("bg") : null, id = "av" + (++avatarN);
   // Corps (pattes comprises) sur 66 % de la largeur, comme l'ancien dessin ; bas des pattes juste sous le haut du mur (64).
   const [W, , x0, bw, pl] = BB_GEO[pose], k = 66 / bw, left = 17 - x0 * k, top = 64 + BB_PAW * 66 - pl * k;
@@ -7975,26 +8011,13 @@ const wheelHTML = (id) => `<div class="zy-wheel-box"><div class="zy-wheel"${id ?
 function zyHeadSVG(look = zy().look, gold = plusGold(), withWall = false) { return bbAvatar(look, gold, { bg: false, wall: withWall }); }
 const WB_PIN = `<svg viewBox="0 0 34 44"><path d="M17 42C10 30 3 22 3 15a14 14 0 0 1 28 0c0 7-7 15-14 27z" fill="#e9665a" stroke="#fff" stroke-width="2.5"/><circle cx="17" cy="15" r="5.5" fill="#fff6d0"/></svg>`;
 const WB_STAR = `<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>`;
+// À l'arrêt, chaque chiffre est remis à l'endroit (il tourne avec la roue pendant le tour, puis se redresse).
+const wbUpright = (i) => +(-(((wheelTurn + wheelStarts[i] + WHEEL[i].deg / 2 - 90) % 360 + 360) % 360)).toFixed(2);
 const bigWheelHTML = () => `<div class="wb" id="wb"><div class="wb-rays"></div><div class="wb-rim">${Array.from({ length: 18 }, (_, k) => `<i class="wb-bulb" style="--t:${k * 20}deg"></i>`).join("")}</div>
   <div class="zy-wheel" id="zy-wheel" style="transform:rotate(${wheelTurn}deg);background:conic-gradient(${WHEEL.map((w, i) => `${WHEEL_COLORS[w.pts]} ${wheelStarts[i]}deg ${wheelStarts[i] + w.deg}deg`).join(",")})">${
     WHEEL.map((w, i) => `<i class="wb-sep" style="transform:rotate(${wheelStarts[i]}deg)"></i>`).join("")}${WHEEL.map((w, i) =>
-    `<span style="transform:rotate(${wheelStarts[i] + w.deg / 2 - 90}deg) translate(calc(var(--wr) * ${w.pts === 100 ? .6 : .66}),-50%)">${w.pts}</span>`).join("")}</div>
+    `<span style="transform:rotate(${wheelStarts[i] + w.deg / 2 - 90}deg) translate(calc(var(--wr) * ${w.pts === 100 ? .6 : .66}),-50%)"><b class="wb-n" style="transform:rotate(${wbUpright(i)}deg)">${w.pts}</b></span>`).join("")}</div>
   <div class="wb-hub">${WB_STAR}</div><div class="wb-pin" id="wb-pin">${WB_PIN}</div></div>`;
-// Place le bras : de l'épaule du zieuteur jusqu'au bord de la roue (vers 4 h), quelle que soit la taille de l'écran.
-function placeArm() {
-  const st = $("wp-stage"), wb = $("wb"), guy = $("wp-guy"), arm = $("wp-arm");
-  if (!st || !wb || !guy || !arm || !wb.offsetWidth) return;
-  // Positions sans les animations (offset*), pour ne pas mesurer pendant que la page glisse.
-  const R = wb.offsetWidth / 2 - 4, cx = wb.offsetLeft + wb.offsetWidth / 2, cy = wb.offsetTop + wb.offsetHeight / 2, gw = guy.offsetWidth;
-  guy.style.top = (cy + R * .92 - gw / 2) + "px";
-  const sx = guy.offsetLeft + gw * .16, sy = cy + R * .92 + gw * .1;
-  const tx = cx + R * Math.cos(.72), ty = cy + R * Math.sin(.72);
-  const len = Math.hypot(tx - sx, ty - sy) - 4, ang = Math.atan2(ty - sy, tx - sx) * 180 / Math.PI;
-  Object.assign(arm.style, { left: sx + "px", top: sy + "px", width: len + "px" });
-  arm.style.setProperty("--a", ang + "deg");
-  st.classList.add("ready");
-}
-addEventListener("resize", () => { if (!$("wheel-page").hidden) placeArm(); });
 function renderWheel() {
   const z = zy(), done = z.spun === todayKey();
   $("tile-wheel").classList.toggle("done", done);
@@ -8002,11 +8025,10 @@ function renderWheel() {
   const sub = $("tile-wheel-sub");
   sub.textContent = done ? "Reviens demain" : "1 tour gratuit"; sub.classList.toggle("on", !done);
   if (wheelBusy) return;
-  $("wheel-body").innerHTML = `<div class="wp-stage" id="wp-stage" style="--skin:${plusGold() ? "#f3c853" : "#fff"}">${bigWheelHTML()}<div class="wp-arm" id="wp-arm"><i class="wp-hand"></i></div><span class="wp-guy" id="wp-guy">${zyHeadSVG(undefined, undefined, true)}</span></div>
+  $("wheel-body").innerHTML = `<div class="wp-stage" id="wp-stage" style="--skin:${plusGold() ? "#f3c853" : "#fff"}">${bigWheelHTML()}<span class="wp-guy" id="wp-guy">${bbAvatar({ ...zy().look, wall: "" }, plusGold(), { pose: "p08", bg: false })}</span></div>
     <p class="wb-res${done ? " win" : ""}" id="zy-wheel-res">${done ? esc(z.spunText || "Déjà tournée aujourd'hui.") : "Jusqu'à 100 points !"}</p>
     <button class="qz-go wb-go" type="button" id="zy-spin" ${done ? "disabled" : ""}>${done ? "Reviens demain" : "Tourner"}</button>`;
   $("zy-spin").addEventListener("click", spinWheel);
-  requestAnimationFrame(placeArm);
 }
 function openWheel() { $("wheel-page").hidden = false; renderWheel(); haptic("light"); }
 $("tile-wheel").addEventListener("click", openWheel);
@@ -8131,6 +8153,8 @@ $("zy-anni-card").addEventListener("click", async (e) => {
 // Un seul chiffre à deviner : combien d'abonnés en plus (ou en moins) au prochain import.
 // prefs.prono = { net, base, at } (anciens pronostics : { up, down } → net = up − down).
 const PRONO_LOOK = { hat: "halo", eyes: "round", bg: "night" };
+// Auréole dorée seulement avec Zieuton Plus ; lilas sur un compte gratuit.
+const pronoLook = () => plusGold() ? PRONO_LOOK : { ...PRONO_LOOK, hat: "halo-lilas" };
 const pronoNet = (p) => p.net ?? (p.up || 0) - (p.down || 0);
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + nf(Math.abs(n));
 let pronoVal = 0, pronoEdit = false;
@@ -8193,7 +8217,7 @@ function renderPronoPage() {
 }
 function openProno() {
   pronoEdit = false; pronoVal = prefs.prono ? pronoNet(prefs.prono) : 0;
-  $("prono-av").innerHTML = bbMoods(PRONO_LOOK); $("prono-av").className = "qz-av idle";
+  $("prono-av").innerHTML = bbMoods(pronoLook()); $("prono-av").className = "qz-av idle";
   renderPronoPage(); $("prono-page").hidden = false; haptic("light");
 }
 $("tile-prono").addEventListener("click", openProno);
