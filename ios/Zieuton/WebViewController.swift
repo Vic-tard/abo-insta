@@ -1152,6 +1152,12 @@ final class MetaViewController: UIViewController {
         (function () {
           document.addEventListener('click', function (e) {
             var el = e.target && e.target.closest ? e.target.closest('button,a,label,input[type=radio],[role=button],[role=link],[role=radio],[role=checkbox],[role=menuitem],[role=option],[tabindex]') : null;
+            // FOU-142 (simulateur, 30 nov.) : un bloc touchable qui contient lui-même un autre bouton (une rubrique de la page
+            // des cases avec son lien « Tout sélectionner ») n'est pas un bouton. Toucher son texte gris envoyait tout le bloc,
+            // donc « Tout sélectionner », et le bandeau grondait « Oups, pas le bon choix ! ». La touche devient « hors bouton ».
+            if (el && Array.prototype.some.call(el.querySelectorAll('button,a,[role=button],[role=link]'), function (c) {
+              return c !== el && !c.contains(e.target);
+            })) el = null;
             var n = el || e.target;
             var t = (n.innerText || (n.getAttribute && n.getAttribute('aria-label')) || '').trim();
             // FOU-138 (simulateur, 30 nov.) : le rond d'un choix (« JSON ») n'a pas de texte à lui. On prend celui de sa ligne,
