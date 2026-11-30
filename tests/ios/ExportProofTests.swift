@@ -609,8 +609,10 @@ var r35 = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35.read(pending: [attente18, attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
 check(r35.baseline == nil, "deux demandes identiques en attente : aucune référence")
 check(settle(&r35, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending, "l'une est prête, l'autre en attente : pas encore prêt")
-check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
-      "les deux sont prêtes, mais aucune référence : à vérifier, jamais « prêt » (relecture du 30 nov.)")
+// La référence s'est fixée quand une seule carte restait « En attente » (1 fichier déjà là) : un fichier de plus depuis, le plus haut.
+check(r35.baseline == 1, "une seule carte encore en attente : référence fixée (1 fichier déjà prêt)")
+check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .ready,
+      "les deux sont prêtes : un fichier de plus que la référence, plus rien en attente, le plus haut : prêt (règle du 27 nov.)")
 // Demande suivie seule, puis une 2e identique le même jour (par exemple refaite dans l'app Instagram).
 var r35b = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35b.read(pending: [attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
