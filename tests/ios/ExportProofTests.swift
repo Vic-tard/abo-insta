@@ -891,13 +891,13 @@ check(settle(&r43d, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterv
 // 44. iPhone du 30 nov. (build 26, 12 h 19) : demande partie, liste vide avant (référence 0), puis UNE carte « En attente ».
 // Le build 26 lisait « en attente vos informations sont en préparation… demandée » (date coupée) : « à vérifier ».
 // Le lecteur du build 27 lit la carte avec sa date en tête : confirmé. La ligne coupée reste « à vérifier » (jamais inventé).
-let n30 = cal.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12, minute: 19, second: 44))!
+let n44 = cal.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12, minute: 19, second: 44))!
 var p44 = ExportProof()
-p44.saw([], now: n30, calendar: cal); p44.freeze()
+p44.saw([], now: n44, calendar: cal); p44.freeze()
 let lu27 = "en attente · demandée le 30/11/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée le 30/11/2026 annuler"
 let lu26 = "en attente vos informations sont en préparation pour l'exportation. vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée "
-check(p44.verdict([lu27], tapped: true, now: n30, calendar: cal) == .confirmed, "44. carte du 30/11 lue avec sa date : demande confirmée")
-check(p44.verdict([lu26], tapped: true, now: n30, calendar: cal) == .toCheck, "44. ligne coupée sans date (lecture du build 26) : à vérifier")
+check(p44.verdict([lu27], tapped: true, now: n44, calendar: cal) == .confirmed, "44. carte du 30/11 lue avec sa date : demande confirmée")
+check(p44.verdict([lu26], tapped: true, now: n44, calendar: cal) == .toCheck, "44. ligne coupée sans date (lecture du build 26) : à vérifier")
 check(ReadyProof.expiry("expire le 03/12/2026 · moins de 1 mo · vifrnt (instagram)", calendar: cal) != nil, "44. carte prête du 30/11 : date d'expiration lue")
 
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
