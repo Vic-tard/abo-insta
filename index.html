@@ -6113,8 +6113,11 @@ function wkGo(mode) {
   if (mode !== "get" && !reqPending() && !canUpdateFree()) { haptic("light"); return openPlus("update"); }
   if (!metaInApp()) return openRepeat();
   haptic("light");
-  // Demande à vérifier : on rouvre la liste en mode demande, Instagram montre la demande déjà là et Zieuton la reconnaît.
-  if (mode === "request" || (mode !== "get" && (!reqPending() || reqUnsure()))) {
+  // Demande à vérifier (iPhone du 30 nov., build 27) : on ouvre la liste en mode « récupérer », comme « Vérifier mon export ».
+  // Le mode demande ne regardait que les lignes « En attente » : une fois l'export prêt, il n'en restait plus, et le bandeau
+  // disait « Touche Créer une exportation » (nouvelle demande pour rien). En mode « récupérer », la coque confirme la demande
+  // si sa carte « En attente » du jour est là, et montre la ligne « Expire le … » si le fichier est déjà disponible.
+  if (mode === "request" || (mode !== "get" && !reqPending())) {
     // FOU-126 : avant Instagram, une seule fois, on demande si Zieuton peut prévenir (jamais au milieu d'Instagram).
     askNotifThen(() => nativePost({ type: "meta", mode: "request", url: IG_EXPORT_URL, steps: IG_SHOTS.map(metaStep), acct: prefs.acctCur || "" }));
   } else {
@@ -6935,7 +6938,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-11-30-1147";
+const BUILD = "2026-11-30-1304";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------

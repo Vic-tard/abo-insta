@@ -121,7 +121,7 @@ test("un import qui garde une demande non confirmée ne confirme ni la demande n
   assert.deepEqual(c.steps, ["?*", "2", "3"]);
   await page.locator("#wk-steps li.on.ask").click();
   assert.equal(await page.locator("#gf-redo").count(), 0);
-  assert.equal(await page.evaluate(() => window.__sent.findLast((message) => message.type === "meta")?.mode), "request");
+  assert.equal(await page.evaluate(() => window.__sent.findLast((message) => message.type === "meta")?.mode), "get", "build 27 : mode récupérer, jamais « Créer une exportation »");
   assert.equal(await page.evaluate(() => prefs.requestUnsure), true);
   await page.close();
 });

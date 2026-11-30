@@ -26,3 +26,9 @@ Les règles de preuve (référence, plus haut fichier, ambiguïté) ne changent 
 ## À vérifier sur l'iPhone (build 27)
 
 Mêmes étapes B1 à B6 que `docs/VALIDATION-BUILD-26.md`. Pour B1 : demande, retour dans Zieuton → « Instagram prépare ta liste », jamais « Vérifions ta demande ». Puis « Copier le diagnostic » : la ligne « lignes en attente lues » doit commencer par « en attente · demandée le … ».
+
+## Complément page (30 nov., 13 h, sans build)
+
+Test du build 27 à 12 h 58 : la demande de 12 h 19 était déjà PRÊTE (3e fichier « Expire le 04/12/2026 », plus de ligne « En attente »). Depuis « Vérifions ta demande », « Vérifier dans Instagram » ouvrait la liste en **mode demande**, qui ne cherche que des lignes « En attente » : il n'en trouvait aucune et le bandeau disait « Touche Créer une exportation ».
+
+Correctif (page seule, canal test) : depuis une demande à vérifier, « Vérifier dans Instagram » ouvre la liste en **mode récupérer**, comme « Vérifier mon export ». La coque y confirme la demande si sa carte « En attente » du jour est là (coque 25), et sinon montre « Un fichier est disponible » / « Vérifie la date » si un fichier est là. Jamais « Créer une exportation ». L'import revérifie la date du fichier.
