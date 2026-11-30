@@ -170,6 +170,9 @@ check(BannerPhases.current(login: false, code: false, finalStep: true, requested
 check(BannerPhases.current(login: false, code: false, finalStep: true, requested: true, file: false) == 2, "demande touchée, pas encore vue : toujours Demande")
 check(BannerPhases.current(login: false, code: false, finalStep: true, requested: true, file: true) == 3, "guet du fichier : phase Fichier")
 check(BannerPhases.current(login: true, code: false, finalStep: false, requested: false, file: true) == 0, "reconnexion pendant la récupération : Connexion d'abord")
+// FOU-140 (simulateur, 30 nov.) : mot de passe redemandé à « Commencer l'exportation » : on reste à « Demande ».
+check(BannerPhases.current(login: true, code: false, finalStep: true, requested: false, file: false) == 2, "mot de passe redemandé à la dernière étape : toujours Demande")
+check(BannerPhases.current(login: false, code: true, finalStep: true, requested: true, file: false) == 2, "code redemandé après la demande : toujours Demande")
 check(!BannerPhases.warningCleared(leftStepScreen: false, backOnStepScreen: true), "mauvais choix sur le même écran : l'alerte reste")
 check(!BannerPhases.warningCleared(leftStepScreen: true, backOnStepScreen: false), "toujours sur le mauvais écran : l'alerte reste")
 check(BannerPhases.warningCleared(leftStepScreen: true, backOnStepScreen: true), "revenu sur le bon écran : l'alerte part")

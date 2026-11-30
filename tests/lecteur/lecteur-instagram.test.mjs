@@ -391,3 +391,46 @@ test("18 nov. : une carte « Expire le » n'est jamais comptée comme une demand
   assert.equal(s.ready.length, 4, "la nouvelle carte prête s'ajoute aux trois autres");
   assert.equal(s.ready.filter((r) => /^expire le 22\/11\/2026/.test(r)).length, 2, "deux fichiers prêts le même jour, deux cartes");
 });
+
+// Essai sur le simulateur du 30 nov. (compte de test) : quatre écrans du parcours que le bandeau ne gérait pas.
+test("FOU-137 : résumé sans adresse e-mail dans « Avertir » : signalé, sans lire d'adresse", async () => {
+  const s = await stateOf("resume-avertir-vide.html");
+  assert.equal(s.notify, "missing");
+  assert.equal(s.screen, "summary:start");
+  const ok = await stateOf("resume-avertir-ok.html");
+  assert.equal(ok.notify, "ok");
+  // L'adresse elle-même ne part jamais vers la coque.
+  assert.ok(!JSON.stringify(ok).includes("exemple.fr"));
+});
+
+test("FOU-137 : la fenêtre « Avertir » (case e-mail) est reconnue, et ce n'est pas une connexion", async () => {
+  const s = await stateOf("avertir-email.html");
+  assert.equal(s.login, false);
+  assert.equal(s.screen, "notify");
+  // Le texte d'explication de la fenêtre n'est pas la ligne du résumé : rien à conclure sur l'adresse ici.
+  assert.equal(s.notify, "");
+});
+
+test("FOU-136 : les nouvelles conditions d'Instagram sont reconnues", async () => {
+  const s = await stateOf("conditions.html");
+  assert.equal(s.screen, "terms");
+});
+
+test("FOU-138 : « JSON » coché par son rond (sans texte) est vu, et la touche porte le nom de la ligne", async () => {
+  const s = await stateOf("format-json-rond.html");
+  assert.equal(s.screen, "format");
+  assert.equal(s.choice, "json");
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    window.__sent = [];
+    const h = (n) => ({ postMessage: (b) => window.__sent.push({ n, b }) });
+    window.webkit = { messageHandlers: { zyeutoState: h("state"), zyeutoTap: h("tap"), zyeutoRing: h("ring") } };
+  });
+  await page.goto("file://" + root + "tests/lecteur/pages/format-json-rond.html");
+  await page.evaluate(READER);
+  await page.click("#h");
+  const taps = await page.evaluate(() => window.__sent.filter((x) => x.n === "tap").map((x) => x.b));
+  await page.close();
+  assert.equal(taps.length, 1);
+  assert.match(taps[0], /^HTML/);
+});
