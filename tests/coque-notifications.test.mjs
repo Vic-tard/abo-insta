@@ -161,7 +161,7 @@ test("vidéo du 18 nov. : ligne d'aujourd'hui sans preuve : texte rassurant, con
 
 test("vidéo du 18 nov. : une carte prête dit « Expire le », jamais prise pour une demande en attente", () => {
   assert.match(web, /var DATED = \/\^\(demandée le\|demandé le\|requested on\|expire le\|expires on\|expires\)\\b\//);
-  assert.match(web, /if \(!ready && EXPIRES\.test\(low\(lines\[i\]\)\)\) continue;/);
+  assert.match(web, /if \(!ready && EXPIRES\.test\(datedLine\(lines\[i\]\)\)\) continue;/);
   // La demande encore « En attente » n'est jamais prête, même si un autre fichier vient d'arriver.
   assert.match(web, /if p > 0 \{ return \.pending \}[\s\S]{0,700}?if let baseline, signature != nil, !ambiguous, r == baseline \+ 1, readyStable \{ return \.ready \}/);
 });
@@ -305,3 +305,13 @@ test("build 26 : plan B seulement après une notification touchée et un verdict
 test("build 26 : « Commencer l'exportation » touché fige la référence de la preuve", () => {
   assert.equal((web.match(/sentAt = Date\(\)\n(\s*\/\/[^\n]*\n)?\s*proof\.freeze\(\)/g) || []).length, 2);
 });
+
+// Build 27 (30 nov.) : le diagnostic montre le début du texte lu, sans jamais le pseudo.
+test("build 27 : texte lu au journal, pseudo masqué, demande déjà vue qui reste vue", () => {
+  const w = readFileSync(new URL("../ios/Zieuton/WebViewController.swift", import.meta.url), "utf8");
+  assert.match(w, /static func excerpt\(_ rows: \[String\]\?\) -> String/);
+  assert.match(w, /with: "compte \(\$1\)"/);
+  assert.match(w, /ExportWatcher\.log\("lignes en attente lues : " \+ ExportWatcher\.excerpt\(lastRows\)\)/);
+  assert.match(w, /proof\.alreadyPending && \(rowsFresh \|\| pendingSeen\)/);
+});
+

@@ -332,12 +332,29 @@ for (const q of ["", "?fenetre=0"]) {
   });
 }
 
-test("carte du 21 nov., deux lignes grises dans un seul bloc : la date n'est pas lue, mais « Télécharger » est vu (bandeau « disponible »)", async () => {
+// Build 27 (iPhone du 30 nov.) : cette structure possible est sans doute la vraie. La date, 2e ligne du bloc, est maintenant lue :
+// elle part avec SA carte (le plus petit bloc autour d'elle qui a un bouton), jamais avec un bouton voisin.
+test("carte du 21 nov., deux lignes grises dans un seul bloc : la date de la 2e ligne est lue avec sa carte", async () => {
   const s = await stateOf("liste-fenetre-21nov.html?lignes=1");
   assert.deepEqual(s.rows, [], "jamais lue comme une demande en attente");
-  assert.equal(s.ready.length, 1, "le vrai « Télécharger » est vu : la coque peut dire « Un fichier est disponible »");
-  for (const r of s.ready) assert.doesNotMatch(r, /[0-9]{1,2}\/[0-9]{1,2}\//, "aucune date rattachée : la preuve « prêt » ne peut pas le compter");
+  assert.equal(s.ready.length, 1, "le vrai « Télécharger » est vu");
+  assert.match(s.ready[0], /^expire le 25\/11\/2026/, "la date d'expiration est lue en tête de la carte");
+  assert.match(s.ready[0], /télécharger/);
 });
+
+for (const bloc of ["", "?bloc=0"]) {
+  test(`30 nov. (build 26 en échec) : deux fichiers prêts et la demande du jour, chacun avec SA date${bloc ? " (date dans son bloc)" : " (date en 2e ligne, marques invisibles)"}`, async () => {
+    const s = await stateOf("liste-30nov.html" + bloc);
+    assert.equal(s.screen, "home");
+    assert.equal(s.rows.length, 1, "une seule demande en attente");
+    assert.match(s.rows[0], /^en attente · demandée le 30\/11\/2026/, "la date du jour est lue : la demande peut être prouvée");
+    assert.doesNotMatch(s.rows[0], /\u200e/, "aucune marque invisible dans le texte lu");
+    assert.equal(s.ready.length, 2, "deux cartes prêtes");
+    assert.match(s.ready[0], /^expire le 03\/12\/2026/);
+    assert.match(s.ready[1], /^expire le 01\/12\/2026/);
+    for (const r of s.ready) assert.doesNotMatch(r, /demandée le/, "une carte prête n'englobe jamais la demande en attente");
+  });
+}
 
 // Relecture ChatGPT (18 nov.) : les pages ci-dessus sont reconstituées ; si la vraie structure diffère, la lecture doit rester prudente.
 test("structure inconnue (dates et boutons séparés) : aucune date n'est rattachée à « Télécharger »", async () => {

@@ -1169,7 +1169,9 @@ final class MetaViewController: UIViewController {
             });
           };
           // Quel écran d'Instagram est affiché ? On lit seulement les titres et les libellés visibles.
-          var low = function (el) { return (el.innerText || '').trim().replace(/’/g, "'").toLowerCase(); };
+          // Build 27 (30 nov.) : on retire aussi les caractères invisibles (sens d'écriture, espaces de largeur nulle) qu'Instagram
+          // peut glisser autour d'une date : « Demandée le ‎30/11/2026 » doit se lire comme « Demandée le 30/11/2026 ».
+          var low = function (el) { return (el.innerText || '').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim().replace(/’/g, "'").toLowerCase(); };
           var seeAny = function (names) {
             var els = document.querySelectorAll('h1,h2,h3,[role=heading],span,div,label,button,a,[role=button],[role=radio],[role=checkbox]');
             for (var i = 0; i < els.length; i++) {
@@ -1366,9 +1368,18 @@ final class MetaViewController: UIViewController {
           var DLNAME = /^(télécharger|download)$/;
           var BTN = 'button,a,[role=button]';
           var lit = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          // Build 27 (iPhone du 30 nov., 12 h 19) : le diagnostic disait « 2 prêts (expire sans date) » et « 1 en attente… ligne du jour
+          // vue false » alors que « Demandée le 30/11/2026 » était à l'écran. La date peut être la 2e ligne d'un même bloc
+          // (« Exporter vers Appareil · Une fois · JSON » puis, à la ligne, « Expire le … ») : on cherche la LIGNE qui commence
+          // par la date, pas seulement le début du bloc. La carte reste le plus petit bloc autour de cette ligne avec un bouton.
+          var datedLine = function (el) {
+            var parts = low(el).split(/\n+/);
+            for (var i = 0; i < parts.length; i++) { var l = parts[i].trim(); if (DATED.test(l) && l.length <= 60) return l; }
+            return '';
+          };
           var dateLines = function (root) {
             var all = Array.prototype.filter.call(root.querySelectorAll('span,div,p,li'), function (el) {
-              return el.childElementCount <= 2 && DATED.test(low(el)) && low(el).length <= 60 && lit(el);
+              return el.childElementCount <= 2 && low(el).length <= 160 && datedLine(el) && lit(el);
             });
             // Une même ligne enveloppée dans plusieurs blocs ne compte qu'une fois : on garde le bloc le plus intérieur.
             return all.filter(function (el) { return !all.some(function (o) { return o !== el && el.contains(o); }); });
@@ -1392,9 +1403,9 @@ final class MetaViewController: UIViewController {
               if (!card || cards.some(function (c) { return c.el === card; })) continue;
               var ready = Array.prototype.some.call(card.querySelectorAll(BTN), function (b) { return DLNAME.test(low(b)) && lit(b); });
               // Une carte « Expire le … » sans « Télécharger » visible n'est jamais une demande en attente : on l'ignore.
-              if (!ready && EXPIRES.test(low(lines[i]))) continue;
+              if (!ready && EXPIRES.test(datedLine(lines[i]))) continue;
               // La date d'abord : le texte est coupé à 220 caractères, elle ne doit jamais tomber (ni « Télécharger », vidéo du 18 nov.).
-              cards.push({ el: card, ready: ready, text: (low(lines[i]) + ' · ' + low(card)).replace(/\s+/g, ' ').slice(0, 220) });
+              cards.push({ el: card, ready: ready, text: (datedLine(lines[i]) + ' · ' + low(card)).replace(/\s+/g, ' ').slice(0, 220) });
             }
             return cards;
           };
@@ -1943,6 +1954,8 @@ final class MetaViewController: UIViewController {
         super.viewDidDisappear(animated)
         if isBeingDismissed, requesting {
             ExportWatcher.log("Instagram fermé (demande) : \(finished ? "prouvée" : "pas prouvée"), touche vue \(sentAt != nil), à vérifier \(toCheck), ligne du jour vue \(todayPendingShown), demande déjà là \(pendingSeen), \(lastRows.map { "\($0.count) en attente lues" } ?? "liste jamais lue"), \(proof.summary)")
+            // Build 27 (30 nov.) : le texte lu, pour ne plus deviner la structure d'Instagram (début de chaque ligne seulement).
+            ExportWatcher.log("lignes en attente lues : " + ExportWatcher.excerpt(lastRows))
         }
         if isBeingDismissed, LeaveHint.leftUnsure(requesting: requesting, finished: finished, tapped: sentAt != nil, toCheck: toCheck,
                                                   todayShown: todayPendingShown, pendingSeen: pendingSeen) {
@@ -2852,7 +2865,10 @@ final class MetaViewController: UIViewController {
         if toCheck { return }
         // Une demande est déjà dans la liste, avant toute touche : le bandeau ne dit pas « Touche Créer une exportation »
         // le temps de la reconnaître (principe : une demande en attente visible n'encourage jamais une nouvelle demande).
-        let seen = sentAt == nil && !allowSecond && rowsFresh && proof.alreadyPending
+        // Build 27 (iPhone du 30 nov.) : la liste défilée jusqu'à « En attente » cachait « Créer une exportation » et n'était plus
+        // lue ; le bandeau repassait alors à « Touche Créer une exportation ». Une demande déjà vue reste vue tant qu'une liste
+        // fraîche ne dit pas le contraire.
+        let seen = sentAt == nil && !allowSecond && proof.alreadyPending && (rowsFresh || pendingSeen)
         if seen != pendingSeen { pendingSeen = seen; showStep() }
         // « Commencer » touché, sans preuve : une ligne « En attente » datée d'aujourd'hui à l'écran rassure, sans rien conclure.
         let todayRow = sentAt != nil && rowsFresh && (lastRows ?? []).contains { ExportProof.isDated($0, day: now, now: now) }
@@ -4235,6 +4251,18 @@ final class ExportWatcher: NSObject {
     static let journalKey = "zy.diag.journal"
     static let journalMax = 150
 
+    /// Build 27 (30 nov.) : début du texte des lignes lues (90 caractères chacune) pour le journal. Reste sur le téléphone.
+    /// Le pseudo (le mot avant « (instagram) ») est remplacé par « compte » : le diagnostic ne contient jamais de pseudo.
+    static func excerpt(_ rows: [String]?) -> String {
+        guard let rows else { return "aucune" }
+        if rows.isEmpty { return "0" }
+        return rows.map { row in
+            let masked = row.replacingOccurrences(of: "[^\\s·]+ \\((instagram|facebook|threads)\\)", with: "compte ($1)",
+                                                  options: .regularExpression)
+            return "« " + String(masked.prefix(90)) + " »"
+        }.joined(separator: " | ")
+    }
+
     static func log(_ line: String) {
         NSLog("Zieuton journal : %@", line)
         let f = DateFormatter()
@@ -4708,7 +4736,12 @@ final class ExportWatcher: NSObject {
         let seen = rows == nil ? "liste pas affichée\(screen.isEmpty ? "" : " (écran \(screen))")"
             : "liste lue : \(rows?.count ?? 0) en attente, \(dates.count) prêts\(dates.isEmpty ? "" : " (expire " + dates.joined(separator: ", ") + ")")"
         let line = seen + (body["login"] as? Bool == true ? ", connexion demandée" : "")
-        if line != lastHeard { lastHeard = line; ExportWatcher.log("page cachée : " + line) }
+        if line != lastHeard {
+            lastHeard = line
+            ExportWatcher.log("page cachée : " + line)
+            // Build 27 (30 nov.) : le début du texte de chaque ligne lue, pour voir pourquoi une date n'est pas reconnue.
+            if rows != nil { ExportWatcher.log("page cachée, texte lu : en attente " + ExportWatcher.excerpt(rows) + " ; prêts " + ExportWatcher.excerpt(ready)) }
+        }
         let v = observe(pending: body["rows"] as? [String], ready: body["ready"] as? [String], login: body["login"] as? Bool == true)
         if best.map({ ReadyProof.rank(v) > ReadyProof.rank($0) }) ?? true { best = v }
         // Une ligne prête nouvelle, à la date de la demande : pas besoin d'attendre la fin.
