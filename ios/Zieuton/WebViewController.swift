@@ -2642,6 +2642,9 @@ final class MetaViewController: UIViewController {
             return !n.isEmpty && (t.hasPrefix(n) || lines.contains(n))
         } }
         lastTapAt = Date()
+        // FOU-137 (simulateur, 30 nov.) : dans la fenêtre « Avertir », « Enregistrer » enregistre l'adresse e-mail. Ce n'est pas le
+        // « Enregistrer » de « Période » ou « Format » : il ne termine aucune étape et ne déclenche aucune alerte.
+        if sideScreen == "notify" || screenKey == "notify" { if warning != nil { warning = nil; showStep() }; return }
         // Demande pas encore vue, et l'utilisateur retouche « Créer une exportation » : il refait le parcours (son choix).
         // La référence (lignes « En attente » d'avant) ne bouge pas : la première demande, si elle est passée, sera vue aussi.
         if requesting, !loose, hit(steps[0].wait),
@@ -2725,8 +2728,8 @@ final class MetaViewController: UIViewController {
         }
         // « Créer une exportation » retouché plus tard : on reprend au début, sans gronder.
         if index > 0, hit(steps[0].wait) { index = 1; warning = nil; showStep(); return }
-        // FOU-137 : « Avertir » et sa fenêtre (adresse e-mail, « Enregistrer ») font partie de la demande : jamais « mauvais bouton ».
-        if screenKey == "notify" || has(["Avertir", "Notify"]) { if warning != nil { warning = nil; showStep() }; return }
+        // FOU-137 : « Avertir » touché sur le résumé fait partie de la demande : jamais « mauvais bouton ».
+        if has(["Avertir", "Notify"]) { if warning != nil { warning = nil; showStep() }; return }
         // FOU-136 : « Accepter » les conditions d'Instagram, c'est le choix de l'utilisateur : rien à dire.
         if screenKey == "terms" { return }
         // « Exporter vos informations » (un cran trop haut) : c'est le bon chemin pour revenir.
