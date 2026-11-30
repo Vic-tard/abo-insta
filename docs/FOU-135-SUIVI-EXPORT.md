@@ -1,6 +1,6 @@
 # FOU-135 : le suivi de l'export, en schémas, et le banc de test bout en bout
 
-Phase 1 (30 nov. 2026) : diagnostic, schémas et plan du banc. **Aucun code de production.** À valider par Victor (et relire par ChatGPT) avant la phase 2.
+Phase 1 (30 nov. 2026) : diagnostic, schémas et plan du banc. Mise à jour le 30 nov. au soir : 5 cas vus au simulateur ajoutés (G1 à G5), R1 corrigé (PR #185), décisions de la section 9 prises (Victor a demandé à Claude d'avancer en autonomie). Relecture ChatGPT attendue.
 
 État du code décrit : `main` au commit 272117c (#182), coque 27 (`ZYEUTO_APP` 13), page `BUILD` 2026-11-30.
 
@@ -237,7 +237,7 @@ C'est la liste que le banc doit surveiller en priorité. **[Vérifié]** = lu da
 
 | # | Désaccord possible | Statut |
 | --- | --- | --- |
-| R1 | La page oublie une demande après **5 jours**, la coque après **4**. Le 5e jour, la page montre B, mais la coque ne vérifie plus rien et refuse la reprise. | [Vérifié dans le code], effet à l'écran [À prouver] |
+| R1 | La page oubliait une demande après **5 jours**, la coque après **4**. Le 5e jour, la page montrait B, mais la coque ne vérifiait plus rien et refusait la reprise. | **Corrigé** : la page passe à 4 jours (PR #185, page seule, test `tests/page/quatre-jours.test.mjs`) |
 | R2 | Toutes les décisions passent par le lecteur. Si Instagram change un mot (« En attente », « Télécharger », « Expire le ») ou la place de la date, tout tombe en « inconnu » sans alerte visible. | [Vérifié] : cause des bugs du 17, 18 et 30 nov. |
 | R3 | App fermée, le « prêt » n'arrive que si iOS réveille Zieuton : en pratique, seuls les rappels arrivent. | [Vérifié], limite connue sans serveur |
 | R4 | L'iPhone peut avoir une page du canal stable plus ancienne que la coque (ou l'inverse). Un évènement inconnu est ignoré en silence. | [À prouver] par une matrice de versions |
@@ -319,7 +319,7 @@ Chaque nouveau bug vu sur iPhone suit le même chemin : « Copier le diagnostic 
 | E15 | App tuée de force puis rouverte, pendant l'attente | B, rappels toujours programmés |
 | E16 | Démo ouverte et quittée 3 fois pendant l'attente | Suivi intact |
 | E17 | Compte 2 affiché pendant la demande du compte 1 | Rien n'est annulé ; retour au compte 1 : B |
-| E18 | 5e jour : la coque a oublié, la page non (R1) | Comportement à décider (banc = preuve) |
+| E18 | 4 jours et plus après la demande | Page et coque l'oublient ensemble (PR #185) ; au retour dans Instagram, une demande encore « En attente » est vue comme « déjà là » |
 
 **Le fichier prêt**
 
@@ -343,6 +343,20 @@ Chaque nouveau bug vu sur iPhone suit le même chemin : « Copier le diagnostic 
 | E29 | « Refaire la demande » | Anciens rappels retirés, jamais repris |
 | E30 | Notification « prêt » touchée, app fermée | E, puis Instagram sur la liste quand l'utilisateur le demande |
 
+**Le parcours dans Instagram (vus dans le simulateur le 30 nov.)**
+
+Ces cas touchent le guide (le bandeau pendant la demande), avant le suivi lui-même. Leurs correctifs sont faits dans un autre fil ; le banc les garde comme scénarios pour qu'ils ne reviennent jamais.
+
+| N° | Scénario | Attendu | Ticket |
+| --- | --- | --- | --- |
+| G1 | Instagram affiche ses nouvelles conditions générales après la connexion | Le bandeau reconnaît l'écran et dit d'accepter soi-même ; Zieuton ne touche à rien | FOU-136 |
+| G2 | « Commencer l'exportation » grisé faute d'e-mail dans « Avertir » | Jamais « Tout est bien réglé » ni « Oups, pas le bon bouton » ; le bandeau guide vers l'e-mail | FOU-137 |
+| G3 | « Enregistrer » sur JSON, la page d'Instagram met un instant à se mettre à jour | Pas de fausse alerte « pas le bon réglage » (relire avant d'alerter) | FOU-138 |
+| G4 | Liste des informations ouverte déjà défilée, « Tout effacer » caché en haut | Le bandeau dit de remonter | FOU-139 |
+| G5 | Mot de passe redemandé après « Commencer l'exportation » | Les étapes déjà cochées restent cochées ; « Retape ton mot de passe pour confirmer » ; la preuve de demande (E07) n'est pas perdue | FOU-140 |
+
+Au banc, G1 à G5 vivent à l'étage 1 (pages reconstituées de ces écrans) et à l'étage 4 (parcours complet dans le simulateur).
+
 **Instagram change d'écriture (variantes appliquées à E01, E14, E19, E21)**
 
 | N° | Variante | Attendu |
@@ -354,9 +368,13 @@ Chaque nouveau bug vu sur iPhone suit le même chemin : « Copier le diagnostic 
 | V5 | Structure inconnue | Jamais prouvée, jamais prête ; le diagnostic le dit |
 | V6 | Mot changé (« En attente » → « En cours ») | Jamais prête ; le diagnostic le signale clairement (à ajouter) |
 
-## 9. Questions pour Victor (et ChatGPT)
+## 9. Décisions (30 nov., prises par Claude à la demande de Victor ; il peut revenir dessus)
 
-1. **Le banc en 5 étages** te va-t-il ? L'étage 4 (simulateur sur ton Mac) remplace la plupart des vidéos iPhone ; l'étage 5 reste à 1 à 3 cas par build.
-2. **La « machine du suivi »** (étage 2) demande de réorganiser du code de la coque sans changer son comportement, donc un build 28. D'accord pour le faire, une fois B1 à B6 validés sur le build 27 ?
-3. **R1 (5 jours / 4 jours)** : je propose d'aligner la page sur 4 jours. À trancher après le scénario E18.
-4. **Liste des scénarios** : manque-t-il un cas que tu as vécu ?
+1. **Le banc en 5 étages : oui.** Ordre de la phase 2, du moins risqué au plus risqué :
+   - d'abord les étages 1 et 3 (scénarios, pages d'Instagram reconstituées, page avec une fausse coque) : tests seulement, CI Linux, aucun build ;
+   - ensuite l'étage 2 (machine du suivi) ;
+   - puis l'étage 4 (simulateur sur le Mac de Victor).
+   L'étage 5 se réduit à 1 à 3 cas par build sur le vrai iPhone.
+2. **La machine du suivi (étage 2) : oui, sans changer le comportement de l'app**, dans une PR de coque séparée, **laissée ouverte** pour ChatGPT et Victor (build 28). Elle ne démarre qu'après B1 à B6 du build 27, pour ne pas mélanger deux changements de coque.
+3. **R1 : la page passe à 4 jours, comme la coque.** Instagram garde le fichier 4 jours, et la coque refuse déjà toute reprise au-delà. Correctif page seule : PR #185, fusionnée en canal test si la CI est verte (`docs/AUTONOMIE.md`).
+4. **Scénarios : la liste est complétée** par G1 à G5 (simulateur du 30 nov.). Chaque nouveau bug vu sur iPhone ou au simulateur ajoute un scénario, avant son correctif.
