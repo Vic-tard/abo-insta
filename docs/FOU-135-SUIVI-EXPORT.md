@@ -1,6 +1,6 @@
 # FOU-135 : le suivi de l'export, en schémas, et le banc de test bout en bout
 
-Phase 1 (30 nov. 2026) : diagnostic, schémas et plan du banc. Mise à jour le 30 nov. au soir : 5 cas vus au simulateur ajoutés (G1 à G5), R1 corrigé (PR #185), décisions de la section 9 prises (Victor a demandé à Claude d'avancer en autonomie). Relecture ChatGPT attendue.
+Phase 1 (30 nov. 2026) : diagnostic, schémas et plan du banc. Mise à jour le 30 nov. au soir : 5 cas vus au simulateur ajoutés (G1 à G5), R1 corrigé (PR #185), décisions de la section 9 prises (Victor a demandé à Claude d'avancer en autonomie). Relecture ChatGPT du 30 nov. (révision adb40a5 contre 272117c) intégrée : retour de « Vérifier dans Instagram », seuil exact des 96 h, faux « prêt » (E19 à E23), G2, V6, numéros de build, et 3 familles de scénarios ajoutées (reprise, fins refusées, notifications refusées).
 
 État du code décrit : `main` au commit 272117c (#182), coque 27 (`ZYEUTO_APP` 13), page `BUILD` 2026-11-30.
 
@@ -24,8 +24,8 @@ Le suivi de l'export est un **petit système distribué** : quatre acteurs garde
 flowchart LR
   subgraph iPhone["iPhone (tout reste ici)"]
     direction LR
-    P["Page index.html<br/>localStorage abo-prefs<br/>requestedAt, requestUnsure,<br/>requestExisting, readyAt,<br/>requestKept, requestAcct<br/>(oublie après 5 jours)"]
-    C["Coque : ExportWatcher<br/>UserDefaults zy.export.*<br/>requested, unsure, ready, day,<br/>baseline, signature, ambiguous,<br/>acct, endedFor<br/>(oublie après 4 jours)"]
+    P["Page index.html<br/>localStorage abo-prefs<br/>requestedAt, requestUnsure,<br/>requestExisting, readyAt,<br/>requestKept, requestAcct<br/>(attente : 5 jours sur 272117c,<br/>96 h depuis #185)"]
+    C["Coque : ExportWatcher<br/>UserDefaults zy.export.*<br/>requested, unsure, ready, day,<br/>baseline, signature, ambiguous,<br/>acct, endedFor<br/>(attente et reprise : 96 h)"]
     M["Fenêtre Instagram<br/>MetaViewController<br/>en mémoire : ExportProof,<br/>touche vue, à vérifier"]
     V["Vérification cachée<br/>(WKWebView invisible, 12 s)"]
     N["iOS : notifications<br/>zy-asked, zy-r15, zy-r1h,<br/>zy-r4h, zy-r24h, zy-ready"]
@@ -90,10 +90,12 @@ stateDiagram-v2
   Dispo --> Prete : preuve trouvée plus tard
   Prete --> Fin : .zip daté après la demande (imported) ou « Oui, c'est le bon export »
   EnAttente --> Fin : « Refaire quand même », « Tout effacer » (cleared)
-  EnAttente --> Exp : 4 jours (coque) / 5 jours (page)
+  EnAttente --> Exp : 96 h après la demande (plus d'attente ni de reprise)
   Fin --> [*]
   Exp --> [*]
 ```
+
+**Le seuil de 96 h, précisément.** La coque arrête de considérer la demande en attente à 96 h (`ExportWatcher.isWaiting`) et refuse sa reprise dès ce seuil (`WatchSync.resumeAccepted`, `maxAge`). Sur la référence auditée (272117c), la page l'affichait encore en attente jusqu'à 5 jours ; depuis #185, elle s'arrête aussi à 96 h (`reqPending`, `maybeResume`). Le seuil **n'efface rien** : ni les réglages de la page, ni les clés de la coque. Il arrête seulement l'attente, les vérifications et la reprise. Un état déjà « prêt » côté coque a sa propre règle : `isReady` ne dépend pas de l'âge, il reste vrai jusqu'à la fin explicite du suivi (`clear`).
 
 Règles qui ne bougent jamais (déjà dans le code, à garder vraies dans chaque scénario du banc) :
 1. **Jamais « prêt » sans preuve** lue chez Instagram. Un vieux fichier ne passe jamais pour le nouveau.
@@ -122,7 +124,9 @@ stateDiagram-v2
   A --> B : « Continuer dans Zieuton »
   B --> C : « Découvrir Zieuton »
   C --> B : « Mon export »
-  D --> B : confirmed, ou « Vérifier dans Instagram » (mode récupérer)
+  D --> D : « Vérifier dans Instagram » (mode récupérer), retour sans preuve
+  D --> B : confirmed (carte « En attente » du jour lue)
+  D --> E : ready (fichier identifié par ReadyProof)
   B --> E : ready
   C --> E : ready (bandeau prêt pendant la démo)
   E --> Import : « Récupérer mon export », l'utilisateur touche Télécharger
@@ -237,7 +241,7 @@ C'est la liste que le banc doit surveiller en priorité. **[Vérifié]** = lu da
 
 | # | Désaccord possible | Statut |
 | --- | --- | --- |
-| R1 | La page oubliait une demande après **5 jours**, la coque après **4**. Le 5e jour, la page montrait B, mais la coque ne vérifiait plus rien et refusait la reprise. | **Corrigé** : la page passe à 4 jours (PR #185, page seule, test `tests/page/quatre-jours.test.mjs`) |
+| R1 | Sur 272117c : la coque arrête l'attente et refuse la reprise à 96 h, la page affichait encore l'attente jusqu'à 5 jours. Entre 96 h et 5 jours, la page montrait B alors que la coque ne vérifiait plus rien et refusait la reprise. | **Corrigé** par #185 (page seule, canal test) : la page arrête l'attente et ne demande plus de reprise à 96 h. Rien n'est effacé. Test `tests/page/quatre-jours.test.mjs` |
 | R2 | Toutes les décisions passent par le lecteur. Si Instagram change un mot (« En attente », « Télécharger », « Expire le ») ou la place de la date, tout tombe en « inconnu » sans alerte visible. | [Vérifié] : cause des bugs du 17, 18 et 30 nov. |
 | R3 | App fermée, le « prêt » n'arrive que si iOS réveille Zieuton : en pratique, seuls les rappels arrivent. | [Vérifié], limite connue sans serveur |
 | R4 | L'iPhone peut avoir une page du canal stable plus ancienne que la coque (ou l'inverse). Un évènement inconnu est ignoré en silence. | [À prouver] par une matrice de versions |
@@ -256,13 +260,13 @@ Un **scénario** est écrit une seule fois, en clair, et rejoué à tous les ét
   "id": "E20",
   "titre": "Prêt, avec un ancien export du même jour",
   "etapes": [
-    { "t": "0:00", "instagram": ["prêt · Expire le 03/12/2026"] },
+    { "t": "0:00", "instagram": ["prêt · Expire le 04/12/2026"], "note": "ancien export du même jour, déjà là avant la demande" },
     { "t": "0:00", "utilisateur": "demande" },
-    { "t": "0:01", "instagram": ["en attente · Demandée le 30/11/2026", "prêt · Expire le 03/12/2026"] },
-    { "t": "0:10", "instagram": ["prêt · Expire le 04/12/2026", "prêt · Expire le 03/12/2026"] },
+    { "t": "0:01", "instagram": ["en attente · Demandée le 30/11/2026", "prêt · Expire le 04/12/2026"], "note": "référence : 1 fichier possible" },
+    { "t": "0:10", "instagram": ["prêt · Expire le 04/12/2026", "prêt · Expire le 04/12/2026"], "note": "1 fichier de plus, relu 2 s plus tard" },
     { "t": "0:15", "notification": "touchée" }
   ],
-  "attendu": { "coque": "prête", "page": "E", "notifications": ["zy-ready"], "jamais": ["prêt sur la ligne du 03/12"] }
+  "attendu": { "coque": "prête", "page": "E", "notifications": ["zy-ready"], "jamais": ["prêt sans la référence", "date attribuée si les deux fichiers sont indiscernables"] }
 }
 ```
 
@@ -287,7 +291,7 @@ Chaque nouveau bug vu sur iPhone suit le même chemin : « Copier le diagnostic 
 ### Ce que la phase 2 changera dans le code (pour estimer)
 
 - Nouveau dossier `tests/banc/` (scénarios, générateur de pages d'Instagram, lanceur). Tests seulement.
-- Coque : sortir les décisions d'`ExportWatcher` dans une structure testable (`WatchMachine`, dans le bloc EXPORT-PROOF), sans changer le comportement. **Demande un build** (coque 28).
+- Coque : sortir les décisions d'`ExportWatcher` dans une structure testable (`WatchMachine`, dans le bloc EXPORT-PROOF), sans changer le comportement. **Demande un build** (numéro non attribué tant que ce build n'est pas décidé).
 - Coque : une option de **test** (simulateur seulement) qui remplace l'adresse d'Instagram par des pages locales et accélère l'horloge. Absente de l'app envoyée à Apple.
 - Page : aucun changement prévu.
 
@@ -319,18 +323,21 @@ Chaque nouveau bug vu sur iPhone suit le même chemin : « Copier le diagnostic 
 | E15 | App tuée de force puis rouverte, pendant l'attente | B, rappels toujours programmés |
 | E16 | Démo ouverte et quittée 3 fois pendant l'attente | Suivi intact |
 | E17 | Compte 2 affiché pendant la demande du compte 1 | Rien n'est annulé ; retour au compte 1 : B |
-| E18 | 4 jours et plus après la demande | Page et coque l'oublient ensemble (PR #185) ; au retour dans Instagram, une demande encore « En attente » est vue comme « déjà là » |
+| E18 | Juste avant 96 h (95 h 59) puis au seuil (96 h) | Avant : attente des deux côtés, reprise possible. Au seuil : page et coque arrêtent l'attente, aucune reprise demandée ni acceptée, rien n'est effacé |
+| E18b | Après 96 h, la demande est encore « En attente » chez Instagram | Nouvelle détection au retour dans Instagram (« une demande est déjà là », suivi neuf, sans écran A) ; ce n'est jamais la reprise de l'ancien suivi local |
 
 **Le fichier prêt**
 
 | N° | Scénario | Attendu |
 | --- | --- | --- |
-| E19 | Fichier prêt, seul dans la liste | Notification « prêt », E, « Récupérer mon export » |
-| E20 | Prêt + ancien export du même jour, référence lue | Prêt sur la bonne ligne seulement |
-| E21 | Prêt + ancien export du même jour, **sans** référence | « Un fichier est disponible, vérifie sa date », jamais « prêt » |
-| E22 | Deux demandes indiscernables le même jour | « À vérifier », jamais de date attribuée |
-| E23 | Prêt + deux anciens exports (dates différentes) | Le bandeau donne la date « Expire le » de la bonne ligne |
-| E24 | Depuis D, « Vérifier dans Instagram » alors que c'est déjà prêt (30 nov. 12 h 58) | Mode récupérer, jamais « Créer une exportation » |
+| E19 | Fichier prêt, seul dans la liste, référence lue pendant l'attente | Prêt par la preuve : exactement 1 fichier possible de plus que la référence, même empreinte, relu identique 2 s plus tard (ou, à défaut, plus aucune « En attente » et le plus haut fichier possible, avec référence). Notification « prêt », E, « Récupérer mon export » |
+| E20 | Ancien export du même jour (« Expire le 04/12 »), visible avant la demande du 30/11 ; référence lue ; un nouveau fichier « Expire le 04/12 » arrive | Prêt (1 de plus que la référence) ; aucune date attribuée si les deux fichiers sont indiscernables |
+| E20b | Même liste, référence lue, mais aucun fichier nouveau | Jamais « prêt » : « en attente » tant que la ligne est là, puis « à vérifier » |
+| E21 | Même liste qu'E20, **sans** référence | « Un fichier est disponible, vérifie sa date » ; pas de notification « prêt », pas de date attribuée |
+| E22 | Cas Swift 36 : deux demandes indiscernables ; l'une devient prête, l'autre disparaît (36.6), puis l'app est fermée et rouverte | « À vérifier », jamais « prêt » ni date attribuée ; l'ambiguïté reste après la réouverture |
+| E23 | Prêt + deux anciens exports (dates différentes) | Le bandeau donne la date « Expire le » seulement si elle est identifiée (`identifiedExpiry`), sinon une consigne neutre ; aucun bouton entouré quand plusieurs « Télécharger » sont visibles |
+| E24 | Depuis D, « Vérifier dans Instagram » alors que c'est déjà prêt (30 nov. 12 h 58) | Mode récupérer ; E seulement si ReadyProof identifie le fichier, sinon « Un fichier est disponible » ; jamais « Créer une exportation » |
+| E24b | Depuis D, « Vérifier dans Instagram », puis liste refermée sans preuve | Retour sur D (« Vérifions ta demande ») ; jamais « Créer une exportation » ; une carte « En attente » du jour lue aurait mené à B (`confirmed`) |
 | E25 | Prêt pendant la démo | Bandeau « Ton export est prêt 🎉 », « Mon export » mène à E |
 
 **L'import et la fin**
@@ -343,6 +350,21 @@ Chaque nouveau bug vu sur iPhone suit le même chemin : « Copier le diagnostic 
 | E29 | « Refaire la demande » | Anciens rappels retirés, jamais repris |
 | E30 | Notification « prêt » touchée, app fermée | E, puis Instagram sur la liste quand l'utilisateur le demande |
 
+**La reprise et les fins refusées**
+
+| N° | Scénario | Attendu |
+| --- | --- | --- |
+| E31 | La page a gardé une demande **confirmée**, la coque n'a plus de suivi | Reprise (`exportResume`) : même heure, même compte ; seuls les rappels encore à venir sont recréés ; pas de « C'est demandé » ; pas de « prêt » sans nouvelle preuve |
+| E32 | Même cas avec une demande **à vérifier** | Reprise en « à vérifier » (textes prudents), mêmes règles qu'E31 |
+| E33 | Suivi déjà terminé (`endedFor`) ou de plus de 96 h | Aucune reprise |
+| E34 | `exportEnded` envoyé pour un autre compte, ou pour une autre demande (heure à plus de 2 min) | Refusé : le suivi actif continue, rappels gardés |
+
+**Notifications refusées**
+
+| N° | Scénario | Attendu |
+| --- | --- | --- |
+| E35 | Notifications refusées dans les Réglages iPhone pendant une demande | Aucun rappel programmé ni annoncé (« Tes notifications sont coupées ») ; à la réouverture, la vérification reprend et met la carte à jour si Instagram donne la preuve |
+
 **Le parcours dans Instagram (vus dans le simulateur le 30 nov.)**
 
 Ces cas touchent le guide (le bandeau pendant la demande), avant le suivi lui-même. Leurs correctifs sont faits dans un autre fil ; le banc les garde comme scénarios pour qu'ils ne reviennent jamais.
@@ -350,7 +372,7 @@ Ces cas touchent le guide (le bandeau pendant la demande), avant le suivi lui-m�
 | N° | Scénario | Attendu | Ticket |
 | --- | --- | --- | --- |
 | G1 | Instagram affiche ses nouvelles conditions générales après la connexion | Le bandeau reconnaît l'écran et dit d'accepter soi-même ; Zieuton ne touche à rien | FOU-136 |
-| G2 | « Commencer l'exportation » grisé faute d'e-mail dans « Avertir » | Jamais « Tout est bien réglé » ni « Oups, pas le bon bouton » ; le bandeau guide vers l'e-mail | FOU-137 |
+| G2 | « Commencer l'exportation » grisé faute d'e-mail dans « Avertir » | Le bandeau guide vers l'e-mail, puis « Enregistrer », retour au résumé, « Commencer l'exportation » accessible ; jamais « Tout est bien réglé » trop tôt, ni « Oups, pas le bon bouton », ni fausse alerte, ni étape sautée | FOU-137 |
 | G3 | « Enregistrer » sur JSON, la page d'Instagram met un instant à se mettre à jour | Pas de fausse alerte « pas le bon réglage » (relire avant d'alerter) | FOU-138 |
 | G4 | Liste des informations ouverte déjà défilée, « Tout effacer » caché en haut | Le bandeau dit de remonter | FOU-139 |
 | G5 | Mot de passe redemandé après « Commencer l'exportation » | Les étapes déjà cochées restent cochées ; « Retape ton mot de passe pour confirmer » ; la preuve de demande (E07) n'est pas perdue | FOU-140 |
@@ -365,8 +387,8 @@ Au banc, G1 à G5 vivent à l'étage 1 (pages reconstituées de ces écrans) et 
 | V2 | Interface en anglais | Lue |
 | V3 | Liste dans une fenêtre par-dessus / liste défilée | Lue ; le bandeau ne repasse jamais à « Créer une exportation » |
 | V4 | Date écrite autrement (« 30 nov. », « il y a 2 min ») | Lue |
-| V5 | Structure inconnue | Jamais prouvée, jamais prête ; le diagnostic le dit |
-| V6 | Mot changé (« En attente » → « En cours ») | Jamais prête ; le diagnostic le signale clairement (à ajouter) |
+| V5 | Structure ou libellé inconnus | Jamais prouvée, jamais prête ; le diagnostic le dit |
+| V6 | Libellé « En cours » au lieu de « En attente » | Lu comme une ligne en attente (le lecteur reconnaît déjà « en cours ») ; même résultat qu'avec « En attente ». Un libellé vraiment inconnu relève de V5 |
 
 ## 9. Décisions (30 nov., prises par Claude à la demande de Victor ; il peut revenir dessus)
 
@@ -375,6 +397,6 @@ Au banc, G1 à G5 vivent à l'étage 1 (pages reconstituées de ces écrans) et 
    - ensuite l'étage 2 (machine du suivi) ;
    - puis l'étage 4 (simulateur sur le Mac de Victor).
    L'étage 5 se réduit à 1 à 3 cas par build sur le vrai iPhone.
-2. **La machine du suivi (étage 2) : oui, sans changer le comportement de l'app**, dans une PR de coque séparée, **laissée ouverte** pour ChatGPT et Victor (build 28). Elle ne démarre qu'après B1 à B6 du build 27, pour ne pas mélanger deux changements de coque.
-3. **R1 : la page passe à 4 jours, comme la coque.** Instagram garde le fichier 4 jours, et la coque refuse déjà toute reprise au-delà. Correctif page seule : PR #185, fusionnée en canal test si la CI est verte (`docs/AUTONOMIE.md`).
-4. **Scénarios : la liste est complétée** par G1 à G5 (simulateur du 30 nov.). Chaque nouveau bug vu sur iPhone ou au simulateur ajoute un scénario, avant son correctif.
+2. **La machine du suivi (étage 2) : oui, sans changer le comportement de l'app**, dans une PR de coque séparée, **laissée ouverte** pour ChatGPT et Victor. Son numéro de build sera fixé quand ce build sera décidé (le build 28 est celui de #186). Elle ne démarre qu'après B1 à B6 du build 27, pour ne pas mélanger deux changements de coque.
+3. **R1 : la page arrête l'attente à 96 h, comme la coque.** La coque refuse déjà toute reprise à ce seuil. Rien n'est effacé. Correctif page seule : PR #185, fusionnée en canal test le 30 nov. (CI verte, `docs/AUTONOMIE.md`).
+4. **Scénarios : la liste est complétée** par G1 à G5 (simulateur du 30 nov.), E18b, E20b, E24b et E31 à E35 (relecture du 30 nov.). Chaque nouveau bug vu sur iPhone ou au simulateur ajoute un scénario, avant son correctif.
