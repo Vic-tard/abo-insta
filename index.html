@@ -5663,7 +5663,7 @@ function maybeResume() {
   if (!watchApp() || DEMO || !w || w.waiting || w.ready) return;
   if (!reqPending() || reqOtherAcct() || (prefs.requestUnsure && !trackApp()) || exportSeenReady()) return;
   const req = prefs.requestedAt;
-  if (!req || Date.now() - Date.parse(req) >= 4 * 864e5 || resumeSentFor === req) return;
+  if (!req || Date.now() - Date.parse(req) >= reqMaxMs() || resumeSentFor === req) return;
   resumeSentFor = req;
   postWatch({ type: "exportResume", acct: prefs.requestAcct || prefs.acctCur || "", requestedAt: req,
     existing: !!prefs.requestExisting, today: !!prefs.requestToday, proven: !prefs.requestUnsure, ...(prefs.requestUnsure ? { unsure: true } : {}) });
@@ -5686,7 +5686,7 @@ function daysSince(iso) { return Math.floor((Date.now() - new Date(iso).getTime(
 function renderWeekly() {
   const last = hasRealData() ? state.snapshots[state.snapshots.length - 1] : null;
   const req = prefs.requestedAt;
-  const waiting = req && (!last || new Date(req) > new Date(last.takenAt)) && daysSince(req) < 5;
+  const waiting = req && (!last || new Date(req) > new Date(last.takenAt)) && Date.now() - Date.parse(req) < reqMaxMs();
   const due = $("due");
   if (!last) { due.textContent = "Premier export"; due.className = "due now"; }
   else {
@@ -6626,11 +6626,14 @@ function reqOtherAcct() {
   return !!(prefs.requestedAt && prefs.requestAcct && prefs.acctCur && prefs.requestAcct !== prefs.acctCur
     && accts().some((a) => a.id === prefs.requestAcct));
 }
+// FOU-135 : une demande vit 4 jours, comme dans la coque (ExportWatcher.isWaiting). Fonction (hissée) : utilisable dès le démarrage.
+function reqMaxMs() { return 4 * 864e5; }
 function reqPending() {
   // FOU-126 : la demande d'un autre compte n'est pas « en cours » pour celui-ci (et elle n'est pas annulée).
   if (reqOtherAcct()) return false;
-  // Instagram garde le fichier 4 jours : une demande plus vieille que 5 jours n'attend plus rien.
-  if (prefs.requestedAt && Date.now() - Date.parse(prefs.requestedAt) > 5 * 864e5) return false;
+  // FOU-135 (30 nov.) : même limite que la coque (ExportWatcher.isWaiting, WatchSync.maxAge) : 4 jours. Avant, la page gardait
+  // la demande 5 jours : le 5e jour, elle montrait « se prépare » alors que la coque ne vérifiait plus rien et refusait la reprise.
+  if (prefs.requestedAt && Date.now() - Date.parse(prefs.requestedAt) >= reqMaxMs()) return false;
   // Un import qui ne prouve pas la demande (ancien export, date incertaine) l'a laissée en attente (commit, requestKept).
   if (prefs.requestedAt && prefs.requestKept === prefs.requestedAt) return true;
   const last = state.snapshots[state.snapshots.length - 1];
@@ -6938,7 +6941,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-11-30-1304";
+const BUILD = "2026-11-30-1737";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
