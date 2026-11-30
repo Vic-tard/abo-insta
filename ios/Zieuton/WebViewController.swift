@@ -3465,7 +3465,7 @@ struct ReadyProof: Equatable {
     /// On ne sait plus quel fichier est le sien : jamais « prêt » automatique pour cette demande, même si l'une est annulée
     /// ou disparaît ensuite. Gardé avec la référence (l'app peut être fermée puis rouverte).
     private(set) var ambiguous = false
-    /// Règle de Victor (27 nov.) : quand la référence manque ou ne suffit pas, le fichier de la demande est le PLUS HAUT des fichiers
+    /// Règle de Victor (27 nov.) : quand la référence ne suffit pas (empreinte, ambiguïté, plusieurs nouveaux), le fichier de la demande est le PLUS HAUT des fichiers
     /// qui peuvent être le sien, à condition qu'il n'y ait plus AUCUNE ligne « En attente » dans la liste (quelle que soit sa date).
     /// Instagram range la liste du plus récent au plus ancien. Revu identique au moins 2 s plus tard, comme le reste.
     private var topRow: String?
@@ -3544,11 +3544,13 @@ struct ReadyProof: Equatable {
         return ready.first { Self.matches($0, day: day, signature: signature, now: now, calendar: calendar) }
     }
 
-    /// La règle du plus haut fichier s'applique seulement quand la référence ne peut pas conclure : référence absente, demandes
-    /// indiscernables, ou plusieurs fichiers nouveaux. Si la référence est là et qu'aucun fichier nouveau n'est apparu, jamais.
+    /// La règle du plus haut fichier ne s'applique qu'avec une référence (la liste lue pendant que la demande était « En attente »)
+    /// ET au moins un fichier possible de plus qu'elle : le plus haut est alors forcément un fichier arrivé après la demande.
+    /// Relecture du 30 nov. (Victor) : sans référence, un ancien export du même jour, déjà disponible avant la demande, a une date
+    /// d'expiration compatible et serait annoncé « prêt » à tort. Sans référence : « fichier disponible à vérifier », jamais « prêt ».
     private func topAllowed(_ r: Int) -> Bool {
-        guard let baseline else { return true }
-        return ambiguous || r > baseline
+        guard let baseline else { return false }
+        return r > baseline
     }
 
     /// Le fichier retenu par la règle du plus haut, s'il est encore le même dans la liste lue maintenant.
@@ -4443,7 +4445,7 @@ final class ExportWatcher: NSObject {
 
     private func markReady() {
         guard isWaiting else { return }
-        ExportWatcher.log("suivi : fichier vu prêt\(proof.baseline == nil ? " (règle du plus haut fichier)" : "")")
+        ExportWatcher.log("suivi : fichier vu prêt\(proof.topStable && !proof.readyStable ? " (règle du plus haut fichier)" : "")")
         let now = Date()
         store.set(now, forKey: Key.ready)
         timer?.invalidate(); timer = nil

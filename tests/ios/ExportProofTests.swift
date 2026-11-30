@@ -464,8 +464,8 @@ var r30c = ReadyProof(day: n30)
 r30c.read(pending: [], ready: [carteJourPrete], now: n30, calendar: cal)
 r30c.read(pending: [], ready: [carteJourPrete], now: n30.addingTimeInterval(3), calendar: cal)
 check(r30c.baseline == nil, "sans ligne « En attente » du jour, aucune référence")
-check(r30c.verdict(pending: [], ready: [carteJourPrete, carteJourPrete], login: false, offline: false, now: n30.addingTimeInterval(60), calendar: cal) == .ready,
-      "règle du 27 nov. : sans référence, plus rien en attente, le plus haut fichier du jour revu : prêt")
+check(r30c.verdict(pending: [], ready: [carteJourPrete, carteJourPrete], login: false, offline: false, now: n30.addingTimeInterval(60), calendar: cal) == .toCheck,
+      "sans référence, même deux fichiers du jour : « vérifie la date », jamais « prêt » (relecture du 30 nov.)")
 
 // 31. Vidéo iPhone du 18 nov. (14 h 30) : textes tels que le lecteur les envoie pour la vraie liste.
 // Trois fichiers prêts (« Expire le 22/11 », « 21/11 », « 21/11 ») et une demande « En attente » du 18/11.
@@ -553,13 +553,13 @@ var r32e = ReadyProof(day: n18)
 let attente18b = attente18.replacingOccurrences(of: "vifrnt", with: "autrecompte")
 for t in [0.0, 2.5] { r32e.read(pending: [attente18, attente18b], ready: prets18, now: n18.addingTimeInterval(t), calendar: cal) }
 check(r32e.baseline == nil, "e. deux cartes « En attente » du jour : pas de référence")
-check(settle(&r32e, [], [pret("22/11/2026"), pret("22/11/2026")] + prets18, at: n18.addingTimeInterval(900)) == .ready,
-      "e. puis des fichiers prêts, plus rien en attente : le plus haut, prêt (règle du 27 nov.)")
+check(settle(&r32e, [], [pret("22/11/2026"), pret("22/11/2026")] + prets18, at: n18.addingTimeInterval(900)) == .toCheck,
+      "e. puis des fichiers prêts, mais aucune référence : à vérifier, jamais « prêt » (relecture du 30 nov.)")
 // f. Relecture ChatGPT (15 h 33) : référence enregistrée par le build 17 (sans empreinte). Elle n'est pas gardée (migration prudente).
 var r32f = ReadyProof(day: n18, baseline: 1)
 check(r32f.baseline == nil && r32f.signature == nil, "f. ancienne référence sans empreinte : oubliée")
-check(settle(&r32f, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .ready,
-      "f. la demande a déjà quitté « En attente », pas de référence : le plus haut fichier possible, prêt (règle du 27 nov.)")
+check(settle(&r32f, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
+      "f. la demande a déjà quitté « En attente » : on ne peut plus refaire la référence, à vérifier, jamais « prêt »")
 var r32f2 = ReadyProof(day: n18, baseline: 1)
 for t in [0.0, 2.5] { r32f2.read(pending: [attente18], ready: prets18, now: n18.addingTimeInterval(t), calendar: cal) }
 check(r32f2.baseline == 1 && r32f2.signature != nil, "f. la carte « En attente » est encore là : référence refaite, avec empreinte")
@@ -609,8 +609,8 @@ var r35 = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35.read(pending: [attente18, attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
 check(r35.baseline == nil, "deux demandes identiques en attente : aucune référence")
 check(settle(&r35, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending, "l'une est prête, l'autre en attente : pas encore prêt")
-check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .ready,
-      "les deux sont prêtes, identiques (même compte, même format) : le plus haut convient, prêt (règle du 27 nov.)")
+check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
+      "les deux sont prêtes, mais aucune référence : à vérifier, jamais « prêt » (relecture du 30 nov.)")
 // Demande suivie seule, puis une 2e identique le même jour (par exemple refaite dans l'app Instagram).
 var r35b = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35b.read(pending: [attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
@@ -770,9 +770,9 @@ check(WatchSync.date("") == nil && WatchSync.date(42) == nil && WatchSync.date(n
 var r39 = ReadyProof(day: n21)
 for t in [0.0, 2.5, 30, 60] { r39.read(pending: [], ready: liste21, now: later.addingTimeInterval(t), calendar: cal) }
 check(r39.baseline == nil, "39. reprise sans carte « En attente » : aucune référence")
-check(rv(r39, [], liste21, at: later.addingTimeInterval(90)) == .ready, "39. reprise sans référence : le plus haut fichier possible (25/11), prêt (règle du 27 nov.)")
-check(GetBanner.of(waiting: true, proven: false, verdict: rv(r39, [], liste21, at: later.addingTimeInterval(90)), fileVisible: true) == .ready,
-      "39. bandeau : « Touche Télécharger »")
+check(rv(r39, [], liste21, at: later.addingTimeInterval(90)) != .ready, "39. reprise : jamais « prêt » sans référence, même avec le fichier du jour")
+check(GetBanner.of(waiting: true, proven: false, verdict: rv(r39, [], liste21, at: later.addingTimeInterval(90)), fileVisible: true) == .available,
+      "39. bandeau : « Un fichier est disponible chez Instagram »")
 // Demande reprise quand la carte « En attente » est encore là : référence refaite, puis « prêt » normal.
 var r39b = ReadyProof(day: n21)
 for t in [0.0, 2.5] { r39b.read(pending: [attente21], ready: [pret("24/11/2026"), pret("22/11/2026")], now: later.addingTimeInterval(t), calendar: cal) }
@@ -820,28 +820,67 @@ check(NoticePlan.toSend(plan41, pending: ["zy-r15", "zy-r1h"], scheduled: ["zy-r
 let aEtC = [NoticePlan.Item(id: "zy-asked", after: 1), NoticePlan.Item(id: "zy-ready", after: 1)]
 check(NoticePlan.toSend(aEtC, pending: ["zy-asked", "zy-ready"], scheduled: [:], kind: "confirmed").count == 2, "41. A et C restent gardées par askedShown / readyShown")
 check(NoticePlan.kind(unsure: true) == "unsure" && NoticePlan.kind(unsure: false) == "confirmed", "41. genres des rappels")
-// 42. Règle de Victor (27 nov., test du build 25) : demande du 27/11 passée par « Vérifions ta demande », jamais de référence
-// (la liste n'a pas été lue pendant l'attente). Puis la liste : le nouveau fichier (expire le 01/12) au-dessus de l'ancien (29/11).
+// 42. Règle de Victor (27 nov., test du build 25) : demande du 27/11, référence posée pendant « Vérifier dans Instagram »
+// (sa carte « En attente » lue, l'ancien fichier du 25/11, expire le 29/11, déjà là). Puis la liste : le nouveau fichier
+// (expire le 01/12) au-dessus de l'ancien, plus rien en attente.
 let n27 = cal.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 14, minute: 29))!
+let attente27 = "en attente · demandée le 27/11/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée le 27/11/2026 annuler"
 let liste27 = [pret("01/12/2026"), pret("29/11/2026")]
-var r42 = ReadyProof(day: n27)
+func ref27() -> ReadyProof {
+    var r = ReadyProof(day: n27)
+    for t in [120.0, 122.5] { r.read(pending: [attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
+    return r
+}
+var r42 = ref27()
+check(r42.baseline == 0, "42. référence : l'ancien fichier (29/11) ne compte pas pour une demande du 27/11")
 check(settle(&r42, [], liste27, at: n27.addingTimeInterval(1020)) == .ready, "42. plus rien en attente, le plus haut expire le 01/12 : prêt")
-check(r42.baseline == nil && r42.topStable, "42. sans référence : c'est la règle du plus haut qui conclut")
 check(r42.identifiedExpiry(ready: liste27, now: n27.addingTimeInterval(1020), calendar: cal).map { GetBanner.dayText($0, calendar: cal) } == "01/12",
       "42. bandeau : la ligne « Expire le 01/12 »")
+// Même cas réel, mais la preuve principale ne peut pas conclure (deux demandes identiques vues) : la règle du plus haut prend le relais.
+var r42a = ref27()
+for t in [200.0, 202.5] { r42a.read(pending: [attente27, attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
+check(r42a.ambiguous, "42. deux demandes identiques : ambiguïté notée")
+check(settle(&r42a, [], liste27, at: n27.addingTimeInterval(1020)) == .ready && r42a.topStable,
+      "42. ambiguïté, un fichier de plus que la référence, plus rien en attente : le plus haut, prêt")
 var r42b = ReadyProof(day: n27)
 check(settle(&r42b, [], [pret("29/11/2026")], at: n27.addingTimeInterval(1020)) == .unknown, "42. seul l'ancien (29/11) : jamais « prêt »")
-var r42c = ReadyProof(day: n27)
+// (Avec la preuve principale bloquée par une ambiguïté : seule la règle du plus haut pourrait conclure.)
+var r42c = ref27()
+for t in [200.0, 202.5] { r42c.read(pending: [attente27, attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
 let attenteAutreJour = "en attente · demandée le 26/11/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée le 26/11/2026 annuler"
 check(settle(&r42c, [attenteAutreJour], liste27, at: n27.addingTimeInterval(1020)) != .ready, "42. une ligne « En attente », même d'un autre jour : jamais « prêt »")
-var r42d = ReadyProof(day: n27)
-check(rv(r42d, [], liste27, at: n27.addingTimeInterval(1020)) != .ready, "42. lu une seule fois (pas revu 2 s plus tard) : pas encore « prêt »")
+var r42d = ref27()
 r42d.read(pending: [], ready: liste27, now: n27.addingTimeInterval(1000), calendar: cal)
 r42d.read(pending: [], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(1001), calendar: cal)
 r42d.read(pending: [], ready: liste27, now: n27.addingTimeInterval(1002.5), calendar: cal)
-check(rv(r42d, [], liste27, at: n27.addingTimeInterval(1002.5)) != .ready, "42. le plus haut a changé entre deux lectures : on recommence l'attente de 2 s")
+check(rv(r42d, [], liste27, at: n27.addingTimeInterval(1002.5)) != .ready, "42. la liste a changé entre deux lectures : on recommence l'attente de 2 s")
 // Référence là et aucun fichier nouveau : la règle du plus haut ne s'applique pas (r30, r31 restent « à vérifier »).
 check(r31.verdict(pending: [], ready: prets18, login: false, offline: false, now: n18.addingTimeInterval(600), calendar: cal) != .ready,
       "42. référence fixée, aucun fichier nouveau : jamais « prêt » par la règle du plus haut")
+
+// 43. Relecture du 30 nov. (Victor) : FAUX « PRÊT » À ÉVITER. Un ancien export du MÊME JOUR (demandé le matin, expire le 01/12)
+// était déjà disponible avant la nouvelle demande. Sans référence (la carte « En attente » de la nouvelle demande jamais lue),
+// plus rien en attente : la règle du plus haut le prendrait pour le nouveau. Attendu : « fichier disponible à vérifier ».
+let matin27 = [pret("01/12/2026")]
+var r43 = ReadyProof(day: n27)
+let v43 = settle(&r43, [], matin27, at: n27.addingTimeInterval(1020))
+check(r43.baseline == nil && v43 == .toCheck, "43. sans référence, ancien export du même jour : à vérifier, jamais « prêt »")
+check(settle(&r43, [], matin27, at: n27.addingTimeInterval(4000)) == .toCheck, "43. une heure plus tard, toujours à vérifier")
+check(r43.identifiedExpiry(ready: matin27, now: n27.addingTimeInterval(4000), calendar: cal) == nil, "43. aucune date affichée comme « la tienne »")
+check(GetBanner.of(waiting: true, proven: false, verdict: v43, fileVisible: true) == .available,
+      "43. bandeau : « Un fichier est disponible chez Instagram » (vérifie la date)")
+// Avec l'ancien de 2 jours en plus (comme le 27/11) et toujours sans référence : à vérifier aussi.
+var r43b = ReadyProof(day: n27)
+check(settle(&r43b, [], matin27 + [pret("29/11/2026")], at: n27.addingTimeInterval(1020)) == .toCheck, "43. sans référence, deux fichiers : à vérifier")
+// Référence posée avec l'ancien du matin déjà là (compté dans la référence), demande annulée ensuite : aucun fichier nouveau.
+var r43c = ReadyProof(day: n27)
+for t in [120.0, 122.5] { r43c.read(pending: [attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
+check(r43c.baseline == 1, "43. référence : l'ancien du matin compte (même date d'expiration possible)")
+check(settle(&r43c, [], matin27, at: n27.addingTimeInterval(1020)) != .ready, "43. demande disparue sans nouveau fichier : jamais « prêt »")
+// Même chose avec deux demandes indiscernables (ambiguïté) : sans fichier de plus que la référence, jamais « prêt ».
+for t in [200.0, 202.5] { r43c.read(pending: [attente27, attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
+check(r43c.ambiguous && settle(&r43c, [], matin27, at: n27.addingTimeInterval(1500)) != .ready, "43. ambiguïté sans fichier nouveau : jamais « prêt »")
+// Puis le vrai nouveau fichier arrive au-dessus : un de plus que la référence, prêt.
+check(settle(&r43c, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterval(3000)) == .ready, "43. le nouveau arrive au-dessus : prêt")
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)

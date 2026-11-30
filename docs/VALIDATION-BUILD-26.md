@@ -5,6 +5,7 @@ Version à installer : **build 26** (CURRENT_PROJECT_VERSION 26, ZYEUTO_APP 13),
 ## Ce qui change
 
 1. **« Prêt » = le plus haut fichier** (règle de Victor, 27 nov.) : plus aucune ligne « En attente » dans la liste, puis le fichier le plus haut qui peut être le sien, revu identique 2 s plus tard. L'import revérifie le fichier.
+   **Sécurité (relecture du 30 nov.)** : cette règle ne s'applique que si Zieuton a lu la liste pendant que la demande était « En attente » (la référence) ET qu'au moins un fichier possible est arrivé depuis. Sans référence, un ancien export du même jour (même date d'expiration) pourrait passer pour le nouveau : Zieuton dit alors « Un fichier est disponible chez Instagram, vérifie sa date », jamais « prêt ».
 2. **« Copier le diagnostic »** (Réglages → Aide et confidentialité) : met dans le presse-papiers l'état du suivi et le journal des vérifications (lancée, page chargée, liste lue avec ses nombres et ses dates d'expiration, échec, 12 s écoulées, verdict, plan B, notification touchée). Ni pseudo, ni texte des lignes d'Instagram. Rien n'est envoyé. Caché avec une coque plus ancienne.
 3. **Plan B** : une notification touchée, la vérification cachée ne lit rien (verdict « inconnu ») : Zieuton affiche « Je n'ai pas pu regarder en cachette : je t'ouvre ta liste Instagram. » et ouvre la liste à l'écran (comme « Vérifier mon export »). Hors ligne : pas de plan B, la carte dit « Pas de connexion internet » + « Réessayer ». Rien n'est jamais touché à la place de l'utilisateur.
 4. **La carte ne recule plus** : une vérification sans réponse claire (lecture impossible, reconnexion, hors ligne) laisse « Instagram prépare ta liste » et ajoute la raison avec « Réessayer » ou « Se reconnecter à Instagram ». Seul un fichier peut-être prêt donne « Export à vérifier ».
@@ -14,7 +15,7 @@ Version à installer : **build 26** (CURRENT_PROJECT_VERSION 26, ZYEUTO_APP 13),
 
 - `npm test` : 72/72. `npm run test:lecteur` : 230/230 (dont `tests/page/build26-diag-planb.test.mjs` et `tests/page/carte-export.test.mjs`).
 - `check-syntax`, `sync-core --check`, `check-versions`, `check:page` : OK.
-- Tests Swift (`tests/ios/ExportProofTests.swift`, cas 4 et 42) et compilation Xcode : dans la CI Mac.
+- Tests Swift (`tests/ios/ExportProofTests.swift`, cas 4, 42 et 43 : faux « prêt » d'un ancien export du même jour) et compilation Xcode : dans la CI Mac.
 
 ## À vérifier sur l'iPhone de Victor (build 26)
 
