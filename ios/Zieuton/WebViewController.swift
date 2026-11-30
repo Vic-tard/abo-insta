@@ -2492,9 +2492,10 @@ final class MetaViewController: UIViewController {
                         tip: "Pour valider ton choix chez Instagram.", look: "button", screen: steps[index].screen)
         }
         // FOU-137 : pas d'adresse e-mail dans « Avertir » : Instagram grise « Commencer l'exportation ». On le dit avant tout le reste.
+        // FOU-142 (simulateur, 30 nov.) : Instagram oublie l'adresse à chaque export ; on rassure (« c'est normal »).
         if steps[index].final, sentAt == nil, notifyMissing {
             return Step(verb: "D'abord, touche", target: "Avertir",
-                        tip: "Sans adresse e-mail, Instagram grise « Commencer l'exportation ». Ajoute la tienne, puis « Enregistrer ».",
+                        tip: "Instagram le redemande à chaque export, c'est normal. Ajoute ton e-mail, puis « Enregistrer » : sans lui, « Commencer l'exportation » reste grisé.",
                         look: "row", screen: steps[index].screen)
         }
         // Résumé lu avec tous les bons réglages (une seule information, « Depuis le début », JSON) : ✓ avant la dernière touche.
