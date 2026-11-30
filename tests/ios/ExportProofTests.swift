@@ -1,6 +1,6 @@
 // Tests de la preuve de demande d'export (FOU-121).
-// Une demande n'est confirmée que si la touche « Commencer l'exportation » a été vue ET qu'une ligne « En attente »
-// de plus, datée d'aujourd'hui, est apparue. Sinon : « à vérifier » (jamais une réussite ni un échec inventés).
+// Une demande est confirmée quand, après le résumé, une ligne « En attente » de plus qu'avant, datée d'aujourd'hui, est apparue
+// (build 26 : la touche « Commencer l'exportation » vue n'est plus exigée). Sinon : « à vérifier » ou rien (jamais inventé).
 // Compilé avec le bloc EXPORT-PROOF de WebViewController.swift par scripts/test-export-proof.sh.
 import Foundation
 
@@ -42,10 +42,18 @@ check(verdict(late, [old]) == .toCheck, "ancienne ligne (2 novembre) arrivée en
 check(verdict(late, [old], tapped: false) == .toCheck, "ancienne ligne arrivée en retard, sans touche : à vérifier")
 check(verdict(late, [old, today]) == .confirmed, "puis la vraie nouvelle ligne arrive : confirmé")
 
-// 4. Relecture ChatGPT, point 2 : une nouvelle ligne d'aujourd'hui mais la touche « Commencer » n'a pas été vue.
+// 4. Build 26 (29 nov., Victor, vidéo du 27 nov. 14 h 28) : une nouvelle ligne d'aujourd'hui, la touche « Commencer » pas vue.
+//    Avant : « à vérifier » (relecture ChatGPT, point 2), et le retour tombait sur « Vérifions ta demande » alors que la ligne
+//    « Demandée le 27/11/2026 » était à l'écran. Maintenant : une ligne DE PLUS qu'avant le parcours, datée d'aujourd'hui, confirme.
 var noTap = ExportProof()
 noTap.saw([], now: now, calendar: cal); noTap.freeze()
-check(verdict(noTap, [today], tapped: false) == .toCheck, "ligne d'aujourd'hui sans touche vue : à vérifier")
+check(verdict(noTap, [today], tapped: false) == .confirmed, "ligne d'aujourd'hui de plus, touche pas vue : confirmé (build 26)")
+check(verdict(noTap, [old], tapped: false) == .toCheck, "ligne d'un autre jour de plus, touche pas vue : toujours à vérifier")
+check(verdict(noTap, [], tapped: false) == .none, "aucune ligne de plus : rien")
+var noRef = ExportProof()
+noRef.freeze()
+check(verdict(noRef, [today], tapped: false) == .none, "liste jamais lue avant la demande : rien n'est prouvé (pas de référence)")
+check(noTap.summary.contains("figée") && noRef.summary.contains("jamais lue"), "résumé du journal : référence et état")
 
 // 5. Une ancienne demande déjà en cours, vue dès le départ.
 var pending = ExportProof()
@@ -457,7 +465,7 @@ r30c.read(pending: [], ready: [carteJourPrete], now: n30, calendar: cal)
 r30c.read(pending: [], ready: [carteJourPrete], now: n30.addingTimeInterval(3), calendar: cal)
 check(r30c.baseline == nil, "sans ligne « En attente » du jour, aucune référence")
 check(r30c.verdict(pending: [], ready: [carteJourPrete, carteJourPrete], login: false, offline: false, now: n30.addingTimeInterval(60), calendar: cal) == .toCheck,
-      "sans référence, même deux fichiers du jour : « vérifie la date », jamais « prêt »")
+      "sans référence, même deux fichiers du jour : « vérifie la date », jamais « prêt » (relecture du 30 nov.)")
 
 // 31. Vidéo iPhone du 18 nov. (14 h 30) : textes tels que le lecteur les envoie pour la vraie liste.
 // Trois fichiers prêts (« Expire le 22/11 », « 21/11 », « 21/11 ») et une demande « En attente » du 18/11.
@@ -510,8 +518,8 @@ check(ReadyProof.signature(of: "en attente · demandée le 18/11/2026 annuler") 
 var r32a = base18()
 check(settle(&r32a, [attente18], [pret("22/11/2026")] + prets18, at: n18.addingTimeInterval(300)) == .pending,
       "a. un autre fichier arrive, notre demande est encore « En attente » : pas encore prêt")
-check(settle(&r32a, [], [pret("22/11/2026"), pret("22/11/2026")] + prets18, at: n18.addingTimeInterval(900)) == .toCheck,
-      "a. puis la nôtre aussi : deux fichiers nouveaux, on ne sait pas lequel : à vérifier, jamais « prêt »")
+check(settle(&r32a, [], [pret("22/11/2026"), pret("22/11/2026")] + prets18, at: n18.addingTimeInterval(900)) == .ready,
+      "a. puis la nôtre aussi : deux fichiers nouveaux, plus rien en attente : le plus haut est le plus récent, prêt (règle du 27 nov.)")
 // b. La carte « En attente » manque un instant dans la lecture.
 var r32b = base18()
 r32b.read(pending: [], ready: [pret("22/11/2026")] + prets18, now: n18.addingTimeInterval(300), calendar: cal)
@@ -546,7 +554,7 @@ let attente18b = attente18.replacingOccurrences(of: "vifrnt", with: "autrecompte
 for t in [0.0, 2.5] { r32e.read(pending: [attente18, attente18b], ready: prets18, now: n18.addingTimeInterval(t), calendar: cal) }
 check(r32e.baseline == nil, "e. deux cartes « En attente » du jour : pas de référence")
 check(settle(&r32e, [], [pret("22/11/2026"), pret("22/11/2026")] + prets18, at: n18.addingTimeInterval(900)) == .toCheck,
-      "e. puis des fichiers prêts : à vérifier, jamais « prêt »")
+      "e. puis des fichiers prêts, mais aucune référence : à vérifier, jamais « prêt » (relecture du 30 nov.)")
 // f. Relecture ChatGPT (15 h 33) : référence enregistrée par le build 17 (sans empreinte). Elle n'est pas gardée (migration prudente).
 var r32f = ReadyProof(day: n18, baseline: 1)
 check(r32f.baseline == nil && r32f.signature == nil, "f. ancienne référence sans empreinte : oubliée")
@@ -601,8 +609,10 @@ var r35 = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35.read(pending: [attente18, attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
 check(r35.baseline == nil, "deux demandes identiques en attente : aucune référence")
 check(settle(&r35, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending, "l'une est prête, l'autre en attente : pas encore prêt")
+// La référence s'est fixée quand une seule carte restait « En attente » (1 fichier déjà là) : un fichier de plus depuis, le plus haut.
+check(r35.baseline == 1 && r35.ambiguous, "une seule carte encore en attente : référence fixée, ambiguïté gardée")
 check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
-      "les deux sont prêtes : on ne sait pas laquelle est la sienne, à vérifier, jamais « prêt »")
+      "les deux sont prêtes : on ne sait pas laquelle est la sienne, à vérifier, jamais « prêt » (relecture du 30 nov.)")
 // Demande suivie seule, puis une 2e identique le même jour (par exemple refaite dans l'app Instagram).
 var r35b = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35b.read(pending: [attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
@@ -611,7 +621,7 @@ check(settle(&r35b, [attente18, attente18], [], at: n18.addingTimeInterval(120))
 check(settle(&r35b, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending,
       "un fichier prêt, une demande encore en attente : peut-être pas le sien, pas encore prêt")
 check(settle(&r35b, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
-      "deux fichiers identiques prêts : à vérifier, jamais « prêt »")
+      "deux fichiers identiques prêts : à vérifier, jamais « prêt » (relecture du 30 nov.)")
 
 // 36. Relecture ChatGPT (18 nov., 15 h 44) : le scénario exact du faux « prêt ».
 // 1. demande suivie seule (référence 0) ; 2-3. une 2e demande identique du même jour, les deux « En attente » ;
@@ -622,6 +632,7 @@ check(r36.baseline == 0 && !r36.ambiguous, "36.1 demande suivie seule : référe
 for t in [60.0, 62.5] { r36.read(pending: [attente18, attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
 check(r36.ambiguous, "36.3 deux cartes « En attente » indiscernables : ambiguïté notée")
 check(settle(&r36, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending, "36.4 l'une prête, l'autre en attente : pas encore prêt")
+// Relecture du 30 nov. (Victor) : l'ordre des fichiers ne prouve pas lequel est le sien quand deux demandes sont indiscernables.
 check(settle(&r36, [], [pret("22/11/2026")], at: n18.addingTimeInterval(600)) == .toCheck,
       "36.6 l'autre annulée : une carte prête, zéro en attente, relue 2 s plus tard : à vérifier, jamais « prêt »")
 check(settle(&r36, [], [pret("22/11/2026")], at: n18.addingTimeInterval(3600)) == .toCheck, "36.6 et toujours pas « prêt » une heure plus tard")
@@ -689,7 +700,8 @@ var r38b = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r38b.read(pending: [attente18], ready: [pret("22/11/2026")], now: n18.addingTimeInterval(t), calendar: cal) }
 let liste38b = [pret("23/11/2026"), pret("22/11/2026")]
 check(settle(&r38b, [], liste38b, at: n19) == .ready, "38. un fichier de plus que la référence : prêt")
-check(r38b.identifiedExpiry(ready: liste38b, now: n19, calendar: cal) == nil, "38. deux dates possibles (22/11 et 23/11) : aucune date affichée")
+check(r38b.identifiedExpiry(ready: liste38b, now: n19, calendar: cal).map { GetBanner.dayText($0, calendar: cal) } == "23/11",
+      "38. deux dates possibles (22/11 et 23/11) : celle du plus haut, 23/11 (règle du 27 nov.)")
 // Même date sur les deux : quelle que soit la ligne nouvelle, sa date est sûre.
 var r38c = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r38c.read(pending: [attente18], ready: [pret("22/11/2026")], now: n18.addingTimeInterval(t), calendar: cal) }
@@ -808,5 +820,72 @@ check(NoticePlan.toSend(plan41, pending: ["zy-r15", "zy-r1h"], scheduled: ["zy-r
 let aEtC = [NoticePlan.Item(id: "zy-asked", after: 1), NoticePlan.Item(id: "zy-ready", after: 1)]
 check(NoticePlan.toSend(aEtC, pending: ["zy-asked", "zy-ready"], scheduled: [:], kind: "confirmed").count == 2, "41. A et C restent gardées par askedShown / readyShown")
 check(NoticePlan.kind(unsure: true) == "unsure" && NoticePlan.kind(unsure: false) == "confirmed", "41. genres des rappels")
+// 42. Règle de Victor (27 nov., test du build 25) : demande du 27/11, référence posée pendant « Vérifier dans Instagram »
+// (sa carte « En attente » lue, l'ancien fichier du 25/11, expire le 29/11, déjà là). Puis la liste : le nouveau fichier
+// (expire le 01/12) au-dessus de l'ancien, plus rien en attente.
+let n27 = cal.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 14, minute: 29))!
+let attente27 = "en attente · demandée le 27/11/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée le 27/11/2026 annuler"
+let liste27 = [pret("01/12/2026"), pret("29/11/2026")]
+func ref27() -> ReadyProof {
+    var r = ReadyProof(day: n27)
+    for t in [120.0, 122.5] { r.read(pending: [attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
+    return r
+}
+var r42 = ref27()
+check(r42.baseline == 0, "42. référence : l'ancien fichier (29/11) ne compte pas pour une demande du 27/11")
+check(settle(&r42, [], liste27, at: n27.addingTimeInterval(1020)) == .ready, "42. plus rien en attente, le plus haut expire le 01/12 : prêt")
+check(r42.identifiedExpiry(ready: liste27, now: n27.addingTimeInterval(1020), calendar: cal).map { GetBanner.dayText($0, calendar: cal) } == "01/12",
+      "42. bandeau : la ligne « Expire le 01/12 »")
+// Même cas, mais deux demandes identiques vues (ambiguïté) : rien n'identifie le bon fichier.
+var r42a = ref27()
+for t in [200.0, 202.5] { r42a.read(pending: [attente27, attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
+check(r42a.ambiguous, "42. deux demandes identiques : ambiguïté notée")
+check(settle(&r42a, [], liste27, at: n27.addingTimeInterval(1020)) == .toCheck,
+      "42. variante avec deux demandes indiscernables : à vérifier, jamais « prêt » (relecture du 30 nov.)")
+check(r42a.identifiedExpiry(ready: liste27, now: n27.addingTimeInterval(1020), calendar: cal) == nil, "42. variante ambiguë : aucune date attribuée")
+var r42b = ReadyProof(day: n27)
+check(settle(&r42b, [], [pret("29/11/2026")], at: n27.addingTimeInterval(1020)) == .unknown, "42. seul l'ancien (29/11) : jamais « prêt »")
+// (Avec la preuve principale bloquée par une ambiguïté : seule la règle du plus haut pourrait conclure.)
+var r42c = ref27()
+for t in [200.0, 202.5] { r42c.read(pending: [attente27, attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
+let attenteAutreJour = "en attente · demandée le 26/11/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée le 26/11/2026 annuler"
+check(settle(&r42c, [attenteAutreJour], liste27, at: n27.addingTimeInterval(1020)) != .ready, "42. une ligne « En attente », même d'un autre jour : jamais « prêt »")
+var r42d = ref27()
+r42d.read(pending: [], ready: liste27, now: n27.addingTimeInterval(1000), calendar: cal)
+r42d.read(pending: [], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(1001), calendar: cal)
+r42d.read(pending: [], ready: liste27, now: n27.addingTimeInterval(1002.5), calendar: cal)
+check(rv(r42d, [], liste27, at: n27.addingTimeInterval(1002.5)) != .ready, "42. la liste a changé entre deux lectures : on recommence l'attente de 2 s")
+// Référence là et aucun fichier nouveau : la règle du plus haut ne s'applique pas (r30, r31 restent « à vérifier »).
+check(r31.verdict(pending: [], ready: prets18, login: false, offline: false, now: n18.addingTimeInterval(600), calendar: cal) != .ready,
+      "42. référence fixée, aucun fichier nouveau : jamais « prêt » par la règle du plus haut")
+
+// 43. Relecture du 30 nov. (Victor) : FAUX « PRÊT » À ÉVITER. Un ancien export du MÊME JOUR (demandé le matin, expire le 01/12)
+// était déjà disponible avant la nouvelle demande. Sans référence (la carte « En attente » de la nouvelle demande jamais lue),
+// plus rien en attente : la règle du plus haut le prendrait pour le nouveau. Attendu : « fichier disponible à vérifier ».
+let matin27 = [pret("01/12/2026")]
+var r43 = ReadyProof(day: n27)
+let v43 = settle(&r43, [], matin27, at: n27.addingTimeInterval(1020))
+check(r43.baseline == nil && v43 == .toCheck, "43. sans référence, ancien export du même jour : à vérifier, jamais « prêt »")
+check(settle(&r43, [], matin27, at: n27.addingTimeInterval(4000)) == .toCheck, "43. une heure plus tard, toujours à vérifier")
+check(r43.identifiedExpiry(ready: matin27, now: n27.addingTimeInterval(4000), calendar: cal) == nil, "43. aucune date affichée comme « la tienne »")
+check(GetBanner.of(waiting: true, proven: false, verdict: v43, fileVisible: true) == .available,
+      "43. bandeau : « Un fichier est disponible chez Instagram » (vérifie la date)")
+// Avec l'ancien de 2 jours en plus (comme le 27/11) et toujours sans référence : à vérifier aussi.
+var r43b = ReadyProof(day: n27)
+check(settle(&r43b, [], matin27 + [pret("29/11/2026")], at: n27.addingTimeInterval(1020)) == .toCheck, "43. sans référence, deux fichiers : à vérifier")
+// Référence posée avec l'ancien du matin déjà là (compté dans la référence), demande annulée ensuite : aucun fichier nouveau.
+var r43c = ReadyProof(day: n27)
+for t in [120.0, 122.5] { r43c.read(pending: [attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
+check(r43c.baseline == 1, "43. référence : l'ancien du matin compte (même date d'expiration possible)")
+check(settle(&r43c, [], matin27, at: n27.addingTimeInterval(1020)) != .ready, "43. demande disparue sans nouveau fichier : jamais « prêt »")
+// Même chose avec deux demandes indiscernables (ambiguïté) : sans fichier de plus que la référence, jamais « prêt ».
+for t in [200.0, 202.5] { r43c.read(pending: [attente27, attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
+check(r43c.ambiguous && settle(&r43c, [], matin27, at: n27.addingTimeInterval(1500)) != .ready, "43. ambiguïté sans fichier nouveau : jamais « prêt »")
+// Puis un fichier de plus arrive au-dessus : avec deux demandes indiscernables, toujours à vérifier.
+check(settle(&r43c, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterval(3000)) == .toCheck, "43. ambiguïté, un fichier de plus : à vérifier")
+// Sans ambiguïté, le même fichier de plus que la référence est identifié : prêt.
+var r43d = ReadyProof(day: n27)
+for t in [120.0, 122.5] { r43d.read(pending: [attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
+check(settle(&r43d, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterval(3000)) == .ready, "43. sans ambiguïté, le nouveau arrive au-dessus : prêt")
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)

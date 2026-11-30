@@ -73,7 +73,7 @@ final class WebViewController: UIViewController {
         let content = WKUserContentController()
         // Dit à la page qu'elle tourne dans l'app (pas de Drive, pas de bandeau « installer »).
         content.addUserScript(WKUserScript(
-            source: "window.ZYEUTO_APP = { version: 12, embedded: true, icloud: true, channels: true, signed: true };",
+            source: "window.ZYEUTO_APP = { version: 13, embedded: true, icloud: true, channels: true, signed: true };",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // Les images de la page (guide d'export, logo) sont rangées dans l'app : elles s'affichent sans internet.
         content.addUserScript(WKUserScript(source: Self.assetsScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -118,6 +118,8 @@ final class WebViewController: UIViewController {
         ExportWatcher.shared.onConfirmed = { [weak self] in
             self?.webView.evaluateJavaScript("window.zyeutoMeta && window.zyeutoMeta('confirmed'); true")
         }
+        // Build 26 (29 nov.) : la vérification cachée lancée par une notification n'a rien pu lire : plan B, la liste à l'écran.
+        ExportWatcher.shared.onPlanB = { [weak self] in self?.planB() }
         ExportWatcher.shared.appBecameActive()
         // Zieuton Plus : la page apprend tout de suite si c'est acheté, et les prix du magasin.
         PlusStore.shared.onChange = { [weak self] in self?.sendPlus(nil) }
@@ -149,6 +151,18 @@ final class WebViewController: UIViewController {
         // « home » d'abord : une page plus ancienne (canal stable) revient au moins à l'accueil.
         webView.evaluateJavaScript("window.zyeutoMeta && window.zyeutoMeta('home'); window.zyeutoMeta && window.zyeutoMeta('check'); true")
         ExportWatcher.shared.checkFromNotification()
+    }
+
+    /// Build 26 (29 nov., Victor) : la vérification cachée lancée par une notification n'a rien pu lire (verdict inconnu, délai
+    /// dépassé). La page ouvre alors la liste des exports d'Instagram à l'écran, comme « Vérifier mon export » (ZYEUTO_APP 13 ;
+    /// une page plus ancienne ignore cet évènement). Rien n'est touché dans Instagram : « Télécharger » reste un geste de l'utilisateur.
+    private func planB() {
+        guard pageReady, presentedViewController == nil, UIApplication.shared.applicationState == .active else {
+            ExportWatcher.log("plan B annulé (page pas prête, autre fenêtre ouverte ou app en arrière-plan)")
+            return
+        }
+        ExportWatcher.log("plan B : liste Instagram ouverte à l'écran")
+        webView.evaluateJavaScript("window.zyeutoMeta && window.zyeutoMeta('planB'); true")
     }
 
     /// Notification « C'est demandé » touchée : retour à l'accueil, sur la carte « En préparation ».
@@ -609,6 +623,14 @@ extension WebViewController: WKScriptMessageHandler {
             sendWatchInfo()
         case "notif":
             handleNotif(body)
+        case "diag":
+            // Build 26 (29 nov., Victor) : « Copier le diagnostic » (Réglages → Aide). Le texte va dans le presse-papiers, rien
+            // n'est envoyé : c'est l'utilisateur qui le colle où il veut. Ni pseudo, ni texte des lignes d'Instagram.
+            ExportWatcher.shared.diagnostic { [weak self] text in
+                UIPasteboard.general.string = text
+                let n = text.components(separatedBy: "\n").count
+                self?.webView.evaluateJavaScript("window.zyeutoDiag && window.zyeutoDiag({ copied: true, lines: \(n) }); true")
+            }
         default:
             break
         }
@@ -1919,6 +1941,9 @@ final class MetaViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        if isBeingDismissed, requesting {
+            ExportWatcher.log("Instagram fermé (demande) : \(finished ? "prouvée" : "pas prouvée"), touche vue \(sentAt != nil), à vérifier \(toCheck), ligne du jour vue \(todayPendingShown), demande déjà là \(pendingSeen), \(lastRows.map { "\($0.count) en attente lues" } ?? "liste jamais lue"), \(proof.summary)")
+        }
         if isBeingDismissed, LeaveHint.leftUnsure(requesting: requesting, finished: finished, tapped: sentAt != nil, toCheck: toCheck,
                                                   todayShown: todayPendingShown, pendingSeen: pendingSeen) {
             onLeftUnsure?(todayPendingShown || proof.pendingToday)
@@ -2559,6 +2584,8 @@ final class MetaViewController: UIViewController {
         if requesting, sentAt == nil, !loose, let f = steps.lastIndex(where: { $0.final }), index < f, hit(steps[f].wait) {
             index = f
             sentAt = Date()
+            // Build 26 : « Commencer l'exportation » touché : la référence ne bouge plus, même si l'écran du résumé n'a pas été reconnu.
+            proof.freeze()
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             screenKey = ""
             screenSince = Date()
@@ -2591,6 +2618,7 @@ final class MetaViewController: UIViewController {
             if step.final, requesting {
                 index = i
                 sentAt = Date()
+                proof.freeze()
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             } else {
                 index = min(steps.count - 1, i + 1)
@@ -3062,6 +3090,7 @@ final class MetaViewController: UIViewController {
     private func finishRequest() {
         guard !finished else { return }
         finished = true
+        ExportWatcher.log("demande prouvée\(existingRequest ? " (déjà en cours)" : ""), touche vue \(sentAt != nil), \(proof.summary)")
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let done = onRequested
         // Partie avec « Année dernière », HTML ou toutes les informations : on le dit, sans la refaire à sa place.
@@ -3161,11 +3190,18 @@ struct ExportProof: Equatable {
     static func listIsCalm(screen: String, rowsShown: Bool) -> Bool { screen == "home" || rowsShown }
 
     /// Ce que prouve la liste lue maintenant. `tapped` : la touche « Commencer l'exportation » a été vue.
+    /// Build 26 (29 nov., Victor, vidéo du 27 nov. 14 h 28) : la ligne « En attente · Demandée le 27/11/2026 » était à l'écran,
+    /// mais le retour tombait sur « Vérifions ta demande » parce que la touche n'avait pas été vue. Une ligne « En attente » DE PLUS
+    /// qu'avant le parcours, datée d'aujourd'hui, après le résumé (référence figée), suffit : c'est la demande qui vient de partir.
+    /// Une ancienne ligne arrivée en retard (autre jour) reste « à vérifier ». `tapped` ne sert plus qu'au journal.
     func verdict(_ rows: [String]?, tapped: Bool, now: Date, calendar: Calendar = .current) -> Verdict {
         guard frozen, let before, let rows, rows.count > before else { return .none }
         let recent = rows.filter { Self.isRecent($0, now: now, calendar: calendar) }.count
-        return tapped && recent > recentBefore ? .confirmed : .toCheck
+        return recent > recentBefore ? .confirmed : .toCheck
     }
+
+    /// Pour le journal : la référence prise avant la demande (lignes « En attente », dont celles d'aujourd'hui, figée ou non).
+    var summary: String { "référence \(before.map(String.init) ?? "jamais lue"), dont \(recentBefore) d'aujourd'hui, \(frozen ? "figée" : "pas figée")" }
 
     /// La ligne dit qu'elle date d'aujourd'hui : « à l'instant », « il y a 3 min », « aujourd'hui », « 16 novembre », « nov 16 », « 16/11 »…
     /// Une autre année écrite en toutes lettres (« 16 novembre 2025 ») la rend ancienne.
@@ -3429,6 +3465,12 @@ struct ReadyProof: Equatable {
     /// On ne sait plus quel fichier est le sien : jamais « prêt » automatique pour cette demande, même si l'une est annulée
     /// ou disparaît ensuite. Gardé avec la référence (l'app peut être fermée puis rouverte).
     private(set) var ambiguous = false
+    /// Règle de Victor (27 nov.) : quand la référence ne suffit pas (empreinte, ambiguïté, plusieurs nouveaux), le fichier de la demande est le PLUS HAUT des fichiers
+    /// qui peuvent être le sien, à condition qu'il n'y ait plus AUCUNE ligne « En attente » dans la liste (quelle que soit sa date).
+    /// Instagram range la liste du plus récent au plus ancien. Revu identique au moins 2 s plus tard, comme le reste.
+    private var topRow: String?
+    private var topSeenAt: Date?
+    private(set) var topStable = false
 
     /// Deux lectures identiques à au moins 2 s d'écart fixent la référence (et confirment « prêt »).
     static let stableFor: TimeInterval = 2
@@ -3450,6 +3492,16 @@ struct ReadyProof: Equatable {
         // Demande déjà en cours chez Instagram : son jour est celui de la ligne « En attente » la plus récente.
         if day == nil { day = Self.latestDay(of: pending, now: now, calendar: calendar) }
         guard let day else { return }
+        // Règle de Victor (27 nov.) : le plus haut fichier possible, revu identique au moins 2 s plus tard.
+        if let top = topCandidate(pending: pending, ready: ready, day: day, now: now, calendar: calendar) {
+            if top == topRow, let at = topSeenAt {
+                if now.timeIntervalSince(at) >= Self.stableFor { topStable = true }
+            } else {
+                topRow = top; topSeenAt = now; topStable = false
+            }
+        } else {
+            topRow = nil; topSeenAt = nil; topStable = false
+        }
         // Deux cartes « En attente » du jour avec la même empreinte (la nôtre si elle est connue) : ambiguïté, gardée pour toujours.
         let sigs = pending.filter { ExportProof.isDated($0, day: day, now: now, calendar: calendar) }.compactMap { Self.signature(of: $0) }
         if let signature { if sigs.filter({ $0 == signature }).count > 1 { ambiguous = true } }
@@ -3485,6 +3537,31 @@ struct ReadyProof: Equatable {
         }
     }
 
+    /// Règle de Victor (27 nov.) : aucune ligne « En attente » dans toute la liste, puis le premier (le plus haut) des fichiers
+    /// qui peuvent être celui de la demande (« Expire le » au moins 4 jours après son jour, même empreinte si elle est connue).
+    func topCandidate(pending: [String], ready: [String], day: Date, now: Date, calendar: Calendar = .current) -> String? {
+        guard pending.isEmpty else { return nil }
+        return ready.first { Self.matches($0, day: day, signature: signature, now: now, calendar: calendar) }
+    }
+
+    /// La règle du plus haut fichier ne s'applique qu'avec une référence (la liste lue pendant que la demande était « En attente »)
+    /// ET au moins un fichier possible de plus qu'elle : le plus haut est alors forcément un fichier arrivé après la demande.
+    /// Relecture du 30 nov. (Victor) : sans référence, un ancien export du même jour, déjà disponible avant la demande, a une date
+    /// d'expiration compatible et serait annoncé « prêt » à tort. Sans référence : « fichier disponible à vérifier », jamais « prêt ».
+    /// Relecture du 30 nov. (Victor, 2e passe) : deux demandes indiscernables vues (ambiguïté) : l'ordre ne prouve pas lequel est
+    /// le sien. Jamais « prêt » ni date attribuée par cette règle : « à vérifier », comme avant le 27 nov.
+    private func topAllowed(_ r: Int) -> Bool {
+        guard let baseline, !ambiguous else { return false }
+        return r > baseline
+    }
+
+    /// Le fichier retenu par la règle du plus haut, s'il est encore le même dans la liste lue maintenant.
+    private func topFile(pending: [String], ready: [String], day: Date, now: Date, calendar: Calendar) -> String? {
+        guard topStable, let top = topRow,
+              topCandidate(pending: pending, ready: ready, day: day, now: now, calendar: calendar) == top else { return nil }
+        return top
+    }
+
     /// Lignes « En attente » du jour, et lignes prêtes qui peuvent être le fichier de la demande.
     private func count(pending: [String], ready: [String], day: Date, now: Date, calendar: Calendar) -> (Int, Int) {
         // Relecture ChatGPT (18 nov., 15 h 55) : une demande en attente d'un AUTRE compte ou d'une autre catégorie (empreinte
@@ -3516,6 +3593,9 @@ struct ReadyProof: Equatable {
         // Empreinte inconnue : jamais « prêt » (on ne sait pas quel fichier est le sien).
         // Deux demandes indiscernables vues : jamais « prêt » automatique (relecture ChatGPT, 15 h 44).
         if let baseline, signature != nil, !ambiguous, r == baseline + 1, readyStable { return .ready }
+        // Règle de Victor (27 nov.) : plus rien « En attente » nulle part, et le plus haut fichier possible revu 2 s plus tard : prêt.
+        // L'import vérifie ensuite le fichier lui-même (date, « Depuis le début », bon compte).
+        if topAllowed(r), topFile(pending: pending, ready: ready, day: day, now: now, calendar: calendar) != nil { return .ready }
         // Plus de ligne « En attente » de ce jour, sans preuve nette (référence absente, ancien fichier expiré ou supprimé,
         // plusieurs fichiers nouveaux) : l'utilisateur vérifie la date lui-même.
         return r > 0 ? .toCheck : .unknown
@@ -3525,12 +3605,15 @@ struct ReadyProof: Equatable {
     /// Il faut une preuve nette (empreinte, pas d'ambiguïté, exactement un fichier de plus que la référence) et que tous les fichiers
     /// possibles portent la MÊME date : alors celle du nouveau est forcément celle-là. Sinon nil : consigne neutre, sans date.
     func identifiedExpiry(ready: [String], now: Date, calendar: Calendar = .current) -> Date? {
-        guard let day, let baseline, signature != nil, !ambiguous else { return nil }
+        guard let day else { return nil }
         let mine = ready.filter { Self.matches($0, day: day, signature: signature, now: now, calendar: calendar) }
-        guard mine.count == baseline + 1 else { return nil }
-        let dates = mine.map { Self.expiry($0, calendar: calendar).map { calendar.startOfDay(for: $0) } }
-        guard let first = dates.first ?? nil, dates.allSatisfy({ $0 == first }) else { return nil }
-        return first
+        if let baseline, signature != nil, !ambiguous, mine.count == baseline + 1 {
+            let dates = mine.map { Self.expiry($0, calendar: calendar).map { calendar.startOfDay(for: $0) } }
+            if let first = dates.first ?? nil, dates.allSatisfy({ $0 == first }) { return first }
+        }
+        // Règle de Victor (27 nov.) : la date écrite sur le plus haut fichier retenu (jamais une date calculée).
+        guard topAllowed(mine.count), let top = topFile(pending: [], ready: ready, day: day, now: now, calendar: calendar) else { return nil }
+        return Self.expiry(top, calendar: calendar).map { calendar.startOfDay(for: $0) }
     }
 
     /// Mots qui ne disent ni le compte, ni la catégorie, ni le format : dates, statuts, boutons, tailles.
@@ -4136,6 +4219,69 @@ final class ExportWatcher: NSObject {
     var isUnsure: Bool { isWaiting && store.bool(forKey: Key.unsure) }
     /// Coque 25 : la demande « à vérifier » vient d'être confirmée (sa carte « En attente » du jour est lue) : la page passe sur B.
     var onConfirmed: (() -> Void)?
+    /// Build 26 (29 nov., Victor) : la vérification lancée par une notification touchée n'a rien pu lire : la page ouvre la liste
+    /// à l'écran (plan B). Jamais hors ligne : là, la page dit « Pas de connexion internet » avec « Réessayer ».
+    var onPlanB: (() -> Void)?
+    /// Une notification a été touchée : la vérification en cours (ou la prochaine) peut déclencher le plan B.
+    private var fromTap = false
+    /// Messages reçus par la vérification cachée en cours (cadre principal, sous-cadres), et le dernier résumé noté au journal.
+    private var heard = 0, heardFrames = 0
+    private var lastHeard = ""
+
+    // MARK: Journal (build 26, 29 nov., Victor) : lisible sans Xcode, par « Copier le diagnostic »
+
+    /// Les dernières lignes, gardées sur le téléphone (pas effacées avec la demande). Jamais de pseudo ni de texte de ligne
+    /// d'Instagram : seulement des nombres, des dates d'expiration, des écrans et des verdicts.
+    static let journalKey = "zy.diag.journal"
+    static let journalMax = 150
+
+    static func log(_ line: String) {
+        NSLog("Zieuton journal : %@", line)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = "dd/MM HH:mm:ss"
+        var all = UserDefaults.standard.stringArray(forKey: journalKey) ?? []
+        all.append("\(f.string(from: Date())) \(line)")
+        if all.count > journalMax { all.removeFirst(all.count - journalMax) }
+        UserDefaults.standard.set(all, forKey: journalKey)
+    }
+
+    /// Le texte de « Copier le diagnostic » : l'état du suivi, puis le journal (du plus ancien au plus récent).
+    func diagnostic(_ done: @escaping (String) -> Void) {
+        authorization { [weak self] auth in
+            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+                let ids = Set(requests.map { $0.identifier })
+                let reminders = NoticePlan.reminderIds.filter { ids.contains($0) }.count
+                DispatchQueue.main.async { done(self?.diagnosticText(auth: auth, reminders: reminders) ?? "") }
+            }
+        }
+    }
+
+    private func diagnosticText(auth: NotifAuth, reminders: Int) -> String {
+        let info = Bundle.main.infoDictionary
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = "dd/MM/yyyy HH:mm:ss"
+        let d: (Date?) -> String = { $0.map { f.string(from: $0) } ?? "aucune" }
+        let yes: (Bool) -> String = { $0 ? "oui" : "non" }
+        var lines = [
+            "Diagnostic Zieuton",
+            "App : \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))",
+            "iOS : \(UIDevice.current.systemVersion)",
+            "Date : \(d(Date()))",
+            "",
+            "Suivi : en attente \(yes(isWaiting)), prêt \(yes(isReady)), à vérifier \(yes(isUnsure)), déjà en cours \(yes(isExisting)), repris \(yes(store.bool(forKey: Key.resumed)))",
+            "Demande : \(d(requestedAt)) ; jour \(proof.day.map { f.string(from: $0) } ?? "inconnu")",
+            "Preuve prêt : référence \(proof.baseline.map(String.init) ?? "aucune"), empreinte \(yes(proof.signature != nil)), ambiguë \(yes(proof.ambiguous)), plus haut revu \(yes(proof.topStable))",
+            "Dernière vérification : \(store.string(forKey: Key.lastState) ?? "aucune") (\(d(store.object(forKey: Key.lastAt) as? Date)))",
+            "Notifications : \(auth.rawValue), rappels à venir \(reminders)",
+            "",
+            "Journal :",
+        ]
+        let journal = store.stringArray(forKey: Self.journalKey) ?? []
+        lines += journal.isEmpty ? ["(vide)"] : journal
+        return lines.joined(separator: "\n")
+    }
     /// Rappels dont iOS a confirmé la programmation. Un rappel refusé par iOS n'y est pas : il est renvoyé à la prochaine mise
     /// d'accord (retour dans l'app, page prête).
     private var scheduled: [String: String] {
@@ -4168,6 +4314,7 @@ final class ExportWatcher: NSObject {
     /// Rien n'est envoyé sur le seul toucher de « Commencer l'exportation » : cette fonction n'est appelée qu'après la preuve.
     func requested(existing: Bool = false, today: Bool = false, acct: String? = nil) {
         let now = Date()
+        ExportWatcher.log("suivi : demande prouvée\(existing ? (today ? " (déjà en cours, d'aujourd'hui)" : " (déjà en cours)") : "")")
         for k in Key.all { store.removeObject(forKey: k) }
         store.set(now, forKey: Key.requested)
         store.set(existing, forKey: Key.existing)
@@ -4201,7 +4348,8 @@ final class ExportWatcher: NSObject {
     /// Jamais « C'est demandé », jamais « prêt » sans preuve : la référence (ReadyProof) ne se fait que si la carte « En attente »
     /// du jour est lue, ce qui confirme la demande (confirmUnsure). Une demande prouvée et suivie n'est jamais rétrogradée.
     func leftUnsure(acct: String?) {
-        if isWaiting, !store.bool(forKey: Key.unsure) { return }
+        if isWaiting, !store.bool(forKey: Key.unsure) { ExportWatcher.log("suivi : Instagram fermé sans preuve, demande prouvée gardée"); return }
+        ExportWatcher.log("suivi : demande à vérifier (écran « Vérifions ta demande »)")
         let now = Date()
         for k in Key.all { store.removeObject(forKey: k) }
         store.set(now, forKey: Key.requested)
@@ -4221,6 +4369,7 @@ final class ExportWatcher: NSObject {
     /// gardent leur heure et prennent le texte « Où en est ton export ? ».
     private func confirmUnsure() {
         guard store.bool(forKey: Key.unsure) else { return }
+        ExportWatcher.log("suivi : demande à vérifier confirmée par Instagram")
         store.removeObject(forKey: Key.unsure)
         syncNotices()
         onConfirmed?()
@@ -4288,6 +4437,7 @@ final class ExportWatcher: NSObject {
     func clear() {
         timer?.invalidate(); timer = nil
         guard let ended = requestedAt else { return }
+        ExportWatcher.log("suivi : terminé (import, demande refaite ou effacée)")
         for k in Key.all { store.removeObject(forKey: k) }
         store.set(ended, forKey: Key.endedFor)
         proof = ReadyProof(day: nil)
@@ -4297,6 +4447,7 @@ final class ExportWatcher: NSObject {
 
     private func markReady() {
         guard isWaiting else { return }
+        ExportWatcher.log("suivi : fichier vu prêt\(proof.topStable && !proof.readyStable ? " (règle du plus haut fichier)" : "")")
         let now = Date()
         store.set(now, forKey: Key.ready)
         timer?.invalidate(); timer = nil
@@ -4459,21 +4610,24 @@ final class ExportWatcher: NSObject {
     func checkNow() {
         guard isWaiting, UIApplication.shared.applicationState == .active,
               WebViewController.current?.presentedViewController == nil else { return }
-        check { }
+        check("demandée par la page") { }
     }
 
     /// Coque 25 : une notification de l'export a été touchée, peut-être après un démarrage à froid. La vérification part dès que
     /// Zieuton est au premier plan avec sa fenêtre (essais toutes les 0,5 s pendant 6 s). Instagram n'est jamais ouvert à l'écran.
     func checkFromNotification(tries: Int = 12) {
         guard isWaiting else { return }
+        if tries == 12 { ExportWatcher.log("notification touchée") }
         guard UIApplication.shared.applicationState == .active, let screen = WebViewController.current, screen.view.window != nil else {
             if tries > 0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.checkFromNotification(tries: tries - 1) }
             }
             return
         }
-        guard screen.presentedViewController == nil else { return }
-        check { }
+        guard screen.presentedViewController == nil else { ExportWatcher.log("notification touchée : une autre fenêtre est ouverte, pas de vérification"); return }
+        // Build 26 : si cette vérification (ou celle déjà en cours, lancée par la réouverture) ne lit rien, plan B.
+        fromTap = true
+        check("notification touchée") { }
     }
 
     private func startTimer() {
@@ -4488,17 +4642,25 @@ final class ExportWatcher: NSObject {
         guard WebViewController.current?.presentedViewController == nil else { return }
         // Pas avant 30 s : la page d'Instagram doit avoir enregistré la demande.
         guard Date().timeIntervalSince(r) > 30 else { return }
-        check { }
+        check("ouverture ou toutes les 30 s") { }
     }
 
     /// Ouvre la page des exports d'Instagram en cachette et la lit avec le même lecteur que la fenêtre Instagram.
     /// Elle ne touche rien. Sans fenêtre (iOS a relancé Zieuton sans écran), pas de page cachée : résultat « inconnu ».
-    private func check(_ done: @escaping () -> Void) {
-        guard checker == nil, isWaiting else { done(); return }
-        guard let window = WebViewController.current?.view.window else { report(.unknown); done(); return }
+    private func check(_ why: String, _ done: @escaping () -> Void) {
+        guard checker == nil, isWaiting else {
+            if checker != nil { ExportWatcher.log("vérification (\(why)) : une autre est déjà en cours") }
+            done(); return
+        }
+        guard let window = WebViewController.current?.view.window else {
+            ExportWatcher.log("vérification (\(why)) impossible : pas de fenêtre (app relancée sans écran)")
+            fromTap = false
+            report(.unknown); done(); return
+        }
         // Coque 25 : la page affiche « Vérification en cours… » (pas gardé comme résultat).
         onState?("checking", Date())
         best = nil
+        heard = 0; heardFrames = 0; lastHeard = ""
         let handler = CheckHandler(self)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -4522,9 +4684,15 @@ final class ExportWatcher: NSObject {
             self.checker = nil
             self.checkHandler = nil
             self.finishCheck = nil
+            ExportWatcher.log("vérification cachée finie : \(verdict.rawValue) (\(self.heard) lectures, \(self.heardFrames) messages de sous-cadres ignorés)")
             if verdict == .ready { self.markReady() } else { self.report(verdict) }
+            let tap = self.fromTap
+            self.fromTap = false
+            if tap, verdict == .unknown { self.onPlanB?() }
             done()
         }
+        // Journal (27 nov., puis build 26) : pourquoi la vérification cachée ne lit rien. Copiable dans Réglages → Aide.
+        ExportWatcher.log("vérification cachée lancée (\(why))")
         web.load(URLRequest(url: Self.exportURL))
         // La page met quelques secondes à afficher la liste : on conclut au bout de 12 s.
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.conclude() }
@@ -4532,14 +4700,36 @@ final class ExportWatcher: NSObject {
 
     fileprivate func received(_ body: [String: Any]) {
         guard finishCheck != nil else { return }
+        heard += 1
+        // Au journal seulement quand ce qui est lu change (un message toutes les 0,7 s). Les dates d'expiration, jamais le texte.
+        let rows = body["rows"] as? [String], ready = body["ready"] as? [String]
+        let dates = (ready ?? []).map { ReadyProof.expiry($0).map { GetBanner.dayText($0) } ?? "sans date" }
+        let screen = body["screen"] as? String ?? ""
+        let seen = rows == nil ? "liste pas affichée\(screen.isEmpty ? "" : " (écran \(screen))")"
+            : "liste lue : \(rows?.count ?? 0) en attente, \(dates.count) prêts\(dates.isEmpty ? "" : " (expire " + dates.joined(separator: ", ") + ")")"
+        let line = seen + (body["login"] as? Bool == true ? ", connexion demandée" : "")
+        if line != lastHeard { lastHeard = line; ExportWatcher.log("page cachée : " + line) }
         let v = observe(pending: body["rows"] as? [String], ready: body["ready"] as? [String], login: body["login"] as? Bool == true)
         if best.map({ ReadyProof.rank(v) > ReadyProof.rank($0) }) ?? true { best = v }
         // Une ligne prête nouvelle, à la date de la demande : pas besoin d'attendre la fin.
         if v == .ready { conclude() }
     }
 
+    /// Un sous-cadre de la page cachée a parlé (ignoré : seule la page principale compte). Noté une fois par vérification.
+    fileprivate func heardFrame() {
+        guard finishCheck != nil else { return }
+        heardFrames += 1
+    }
+
+    /// La page cachée a fini de charger : seulement l'adresse sans paramètres (pas de pseudo).
+    fileprivate func pageLoaded(_ url: URL?) {
+        guard finishCheck != nil else { return }
+        ExportWatcher.log("page cachée chargée : \(url?.host ?? "?")\(url?.path ?? "")")
+    }
+
     fileprivate func loadFailed(_ error: Error) {
         let e = error as NSError
+        ExportWatcher.log("page cachée : chargement échoué (\(e.domain) \(e.code))")
         switch LoginHelp.loadFailure(domain: e.domain, code: e.code) {
         case .none: return
         case .network: finishCheck?(.offline)
@@ -4548,6 +4738,7 @@ final class ExportWatcher: NSObject {
     }
 
     private func conclude() {
+        if finishCheck != nil, best != .ready { ExportWatcher.log("12 s écoulées : on conclut avec la meilleure lecture") }
         finishCheck?(best ?? .unknown)
     }
 
@@ -4581,7 +4772,7 @@ final class ExportWatcher: NSObject {
             self?.finishCheck?(self?.best ?? .unknown)
             end()
         }
-        check { end() }
+        check("passage en arrière-plan") { end() }
     }
 
     /// Demande à iOS de réveiller Zieuton dans quelques minutes (iOS choisit le moment exact, parfois jamais).
@@ -4606,7 +4797,7 @@ final class ExportWatcher: NSObject {
                 complete(false)
             }
         }
-        check { complete(true) }
+        check("réveil par iOS") { complete(true) }
     }
 }
 
@@ -4617,8 +4808,13 @@ private final class CheckHandler: NSObject, WKScriptMessageHandler, WKNavigation
     weak var watcher: ExportWatcher?
     init(_ watcher: ExportWatcher) { self.watcher = watcher }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard m.name == "zyeutoState", m.frameInfo.isMainFrame, let body = m.body as? [String: Any] else { return }
+        guard m.name == "zyeutoState" else { return }
+        guard m.frameInfo.isMainFrame else { watcher?.heardFrame(); return }
+        guard let body = m.body as? [String: Any] else { return }
         watcher?.received(body)
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        watcher?.pageLoaded(webView.url)
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         watcher?.loadFailed(error)

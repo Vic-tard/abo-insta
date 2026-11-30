@@ -72,15 +72,34 @@ test("Instagram indique que l'export est en attente : « Instagram prépare ta l
   }
 });
 
-test("dernière vérification sans réponse claire : « Export à vérifier », jamais « prépare »", async () => {
-  for (const state of ["toCheck", "offline", "login", "unknown"]) {
+test("un fichier peut-être prêt (« à vérifier ») : « Export à vérifier », jamais « prépare »", async () => {
+  const page = await card({ watch: { state: "toCheck", at: ago(5) } });
+  const c = await read(page);
+  assert.equal(c.title, "Export à vérifier");
+  assert.match(c.due, /^Demandé le /);
+  assert.equal(c.go, "Vérifier mon export");
+  assert.match(await page.textContent("#wk-chip"), /À vérifier/);
+  assert.doesNotMatch(c.card, /prépare ta liste/);
+  await page.close();
+});
+
+// Build 26 (29 nov., Victor, vidéo du 27 nov. 14 h 31) : une vérification sans réponse claire ne fait plus reculer la carte.
+test("vérification sans réponse claire (lecture impossible, reconnexion, hors ligne) : la carte ne recule pas, la raison et l'action restent", async () => {
+  const want = {
+    unknown: [/Je n'ai pas pu lire ta liste/, "Réessayer"],
+    offline: [/Pas de connexion internet/, "Réessayer"],
+    login: [/te reconnecter/, "Se reconnecter à Instagram"],
+  };
+  for (const [state, [line, action]] of Object.entries(want)) {
     const page = await card({ watch: { state, at: ago(5) } });
     const c = await read(page);
-    assert.equal(c.title, "Export à vérifier", state);
-    assert.match(c.due, /^Demandé le /, state);
-    assert.equal(c.go, "Vérifier mon export", state);
-    assert.match(await page.textContent("#wk-chip"), /À vérifier/, state);
-    assert.doesNotMatch(c.card, /prépare ta liste/, state);
+    assert.equal(c.title, "Instagram prépare ta liste", state);
+    assert.match(c.due, /^Demandé il y a 26 h$/, state);
+    assert.match(await page.textContent("#wk-chip"), /En attente chez Instagram/, state);
+    assert.deepEqual(c.steps, ["✓", "2*", "3"], state);
+    assert.match(await page.textContent("#wk-state"), line, state);
+    assert.equal(await page.textContent("#wk-state-go"), action, state);
+    assert.doesNotMatch(c.card, /Export à vérifier/, state);
     await page.close();
   }
 });
@@ -108,7 +127,7 @@ test("un import qui garde une demande non confirmée ne confirme ni la demande n
 });
 
 test("une demande déjà repérée sans date de création n'affiche pas la date de début du suivi", async () => {
-  for (const x of [{ requestKept: true }, { watch: { state: "offline", at: ago(5) } }]) {
+  for (const x of [{ requestKept: true }, { watch: { state: "toCheck", at: ago(5) } }]) {
     const page = await card({ requestExisting: true, ...x });
     const c = await read(page);
     assert.equal(c.title, "Export à vérifier");
