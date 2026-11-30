@@ -610,9 +610,9 @@ for t in [0.0, 2.5] { r35.read(pending: [attente18, attente18], ready: [], now: 
 check(r35.baseline == nil, "deux demandes identiques en attente : aucune référence")
 check(settle(&r35, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending, "l'une est prête, l'autre en attente : pas encore prêt")
 // La référence s'est fixée quand une seule carte restait « En attente » (1 fichier déjà là) : un fichier de plus depuis, le plus haut.
-check(r35.baseline == 1, "une seule carte encore en attente : référence fixée (1 fichier déjà prêt)")
-check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .ready,
-      "les deux sont prêtes : un fichier de plus que la référence, plus rien en attente, le plus haut : prêt (règle du 27 nov.)")
+check(r35.baseline == 1 && r35.ambiguous, "une seule carte encore en attente : référence fixée, ambiguïté gardée")
+check(settle(&r35, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
+      "les deux sont prêtes : on ne sait pas laquelle est la sienne, à vérifier, jamais « prêt » (relecture du 30 nov.)")
 // Demande suivie seule, puis une 2e identique le même jour (par exemple refaite dans l'app Instagram).
 var r35b = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r35b.read(pending: [attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
@@ -620,8 +620,8 @@ check(r35b.baseline == 0, "la première demande est suivie")
 check(settle(&r35b, [attente18, attente18], [], at: n18.addingTimeInterval(120)) == .pending, "une 2e demande identique arrive : pas encore prêt")
 check(settle(&r35b, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending,
       "un fichier prêt, une demande encore en attente : peut-être pas le sien, pas encore prêt")
-check(settle(&r35b, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .ready,
-      "deux fichiers identiques prêts, plus rien en attente : le plus haut, prêt (règle du 27 nov.)")
+check(settle(&r35b, [], [pret("22/11/2026"), pret("22/11/2026")], at: n18.addingTimeInterval(900)) == .toCheck,
+      "deux fichiers identiques prêts : à vérifier, jamais « prêt » (relecture du 30 nov.)")
 
 // 36. Relecture ChatGPT (18 nov., 15 h 44) : le scénario exact du faux « prêt ».
 // 1. demande suivie seule (référence 0) ; 2-3. une 2e demande identique du même jour, les deux « En attente » ;
@@ -632,16 +632,15 @@ check(r36.baseline == 0 && !r36.ambiguous, "36.1 demande suivie seule : référe
 for t in [60.0, 62.5] { r36.read(pending: [attente18, attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
 check(r36.ambiguous, "36.3 deux cartes « En attente » indiscernables : ambiguïté notée")
 check(settle(&r36, [attente18], [pret("22/11/2026")], at: n18.addingTimeInterval(300)) == .pending, "36.4 l'une prête, l'autre en attente : pas encore prêt")
-// Règle de Victor (27 nov.) : deux demandes identiques (même compte, même catégorie, même format) donnent des fichiers qui se valent.
-// Plus rien en attente : le plus haut est prêt. L'import vérifie ensuite le fichier lui-même.
-check(settle(&r36, [], [pret("22/11/2026")], at: n18.addingTimeInterval(600)) == .ready,
-      "36.6 l'autre annulée : une carte prête identique, zéro en attente, relue 2 s plus tard : prêt (règle du 27 nov.)")
-check(settle(&r36, [], [pret("22/11/2026")], at: n18.addingTimeInterval(3600)) == .ready, "36.6 toujours prête une heure plus tard")
+// Relecture du 30 nov. (Victor) : l'ordre des fichiers ne prouve pas lequel est le sien quand deux demandes sont indiscernables.
+check(settle(&r36, [], [pret("22/11/2026")], at: n18.addingTimeInterval(600)) == .toCheck,
+      "36.6 l'autre annulée : une carte prête, zéro en attente, relue 2 s plus tard : à vérifier, jamais « prêt »")
+check(settle(&r36, [], [pret("22/11/2026")], at: n18.addingTimeInterval(3600)) == .toCheck, "36.6 et toujours pas « prêt » une heure plus tard")
 check(r36.ambiguous, "l'ambiguïté ne s'efface jamais toute seule")
 // Fermeture puis réouverture de l'app : la coque recrée le suivi avec ce qu'elle a gardé (jour, référence, empreinte, ambiguïté).
 var r36b = ReadyProof(day: r36.day, baseline: r36.baseline, signature: r36.signature, ambiguous: r36.ambiguous)
 check(r36b.ambiguous && r36b.baseline == 0, "réouverture : ambiguïté et référence retrouvées")
-check(settle(&r36b, [], [pret("22/11/2026")], at: n18.addingTimeInterval(7200)) == .ready, "réouverture : même règle, prêt")
+check(settle(&r36b, [], [pret("22/11/2026")], at: n18.addingTimeInterval(7200)) == .toCheck, "réouverture : toujours jamais « prêt »")
 // Sans l'ambiguïté (régression) : la même liste finale donnerait bien « prêt ».
 var r36c = ReadyProof(day: n18)
 for t in [0.0, 2.5] { r36c.read(pending: [attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
@@ -658,7 +657,7 @@ r36e.read(pending: [attente18, attente18], ready: [], now: n18, calendar: cal)
 check(r36e.ambiguous, "deux demandes identiques dès le début : ambiguïté notée")
 for t in [60.0, 62.5] { r36e.read(pending: [attente18], ready: [], now: n18.addingTimeInterval(t), calendar: cal) }
 check(r36e.baseline == 0, "une seule reste : la référence se fixe")
-check(settle(&r36e, [], [pret("22/11/2026")], at: n18.addingTimeInterval(600)) == .ready, "plus rien en attente : le plus haut fichier identique, prêt (règle du 27 nov.)")
+check(settle(&r36e, [], [pret("22/11/2026")], at: n18.addingTimeInterval(600)) == .toCheck, "mais jamais « prêt » : on ne sait pas laquelle était la sienne")
 
 // 37. Relecture ChatGPT (18 nov., 15 h 55) : une demande en attente d'un AUTRE compte ne bloque pas le compte suivi.
 let attenteB = attente18.replacingOccurrences(of: "vifrnt", with: "compteb")
@@ -709,8 +708,7 @@ for t in [0.0, 2.5] { r38c.read(pending: [attente18], ready: [pret("22/11/2026")
 check(r38c.identifiedExpiry(ready: [pret("22/11/2026"), pret("22/11/2026")], now: n18.addingTimeInterval(600), calendar: cal)
         .map { GetBanner.dayText($0, calendar: cal) } == "22/11", "38. deux fichiers du même jour à la même date : date sûre")
 // Ambiguïté, empreinte inconnue ou ancien format sans « Expire le » : aucune date.
-check(r36.identifiedExpiry(ready: [pret("22/11/2026")], now: n18.addingTimeInterval(600), calendar: cal).map { GetBanner.dayText($0, calendar: cal) } == "22/11",
-      "38. demandes indiscernables : la date écrite sur le plus haut fichier (règle du 27 nov.)")
+check(r36.identifiedExpiry(ready: [pret("22/11/2026")], now: n18.addingTimeInterval(600), calendar: cal) == nil, "38. demandes indiscernables : aucune date")
 check(ReadyProof(day: n18, baseline: 0).identifiedExpiry(ready: [pret("22/11/2026")], now: n18, calendar: cal) == nil, "38. sans empreinte : aucune date")
 check(r1.identifiedExpiry(ready: [pretJour, pretAncien], now: s(30), calendar: cal) == nil, "38. carte sans « Expire le » : aucune date")
 
@@ -838,12 +836,13 @@ check(r42.baseline == 0, "42. référence : l'ancien fichier (29/11) ne compte p
 check(settle(&r42, [], liste27, at: n27.addingTimeInterval(1020)) == .ready, "42. plus rien en attente, le plus haut expire le 01/12 : prêt")
 check(r42.identifiedExpiry(ready: liste27, now: n27.addingTimeInterval(1020), calendar: cal).map { GetBanner.dayText($0, calendar: cal) } == "01/12",
       "42. bandeau : la ligne « Expire le 01/12 »")
-// Même cas réel, mais la preuve principale ne peut pas conclure (deux demandes identiques vues) : la règle du plus haut prend le relais.
+// Même cas, mais deux demandes identiques vues (ambiguïté) : rien n'identifie le bon fichier.
 var r42a = ref27()
 for t in [200.0, 202.5] { r42a.read(pending: [attente27, attente27], ready: [pret("29/11/2026")], now: n27.addingTimeInterval(t), calendar: cal) }
 check(r42a.ambiguous, "42. deux demandes identiques : ambiguïté notée")
-check(settle(&r42a, [], liste27, at: n27.addingTimeInterval(1020)) == .ready && r42a.topStable,
-      "42. ambiguïté, un fichier de plus que la référence, plus rien en attente : le plus haut, prêt")
+check(settle(&r42a, [], liste27, at: n27.addingTimeInterval(1020)) == .toCheck,
+      "42. variante avec deux demandes indiscernables : à vérifier, jamais « prêt » (relecture du 30 nov.)")
+check(r42a.identifiedExpiry(ready: liste27, now: n27.addingTimeInterval(1020), calendar: cal) == nil, "42. variante ambiguë : aucune date attribuée")
 var r42b = ReadyProof(day: n27)
 check(settle(&r42b, [], [pret("29/11/2026")], at: n27.addingTimeInterval(1020)) == .unknown, "42. seul l'ancien (29/11) : jamais « prêt »")
 // (Avec la preuve principale bloquée par une ambiguïté : seule la règle du plus haut pourrait conclure.)
@@ -882,7 +881,11 @@ check(settle(&r43c, [], matin27, at: n27.addingTimeInterval(1020)) != .ready, "4
 // Même chose avec deux demandes indiscernables (ambiguïté) : sans fichier de plus que la référence, jamais « prêt ».
 for t in [200.0, 202.5] { r43c.read(pending: [attente27, attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
 check(r43c.ambiguous && settle(&r43c, [], matin27, at: n27.addingTimeInterval(1500)) != .ready, "43. ambiguïté sans fichier nouveau : jamais « prêt »")
-// Puis le vrai nouveau fichier arrive au-dessus : un de plus que la référence, prêt.
-check(settle(&r43c, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterval(3000)) == .ready, "43. le nouveau arrive au-dessus : prêt")
+// Puis un fichier de plus arrive au-dessus : avec deux demandes indiscernables, toujours à vérifier.
+check(settle(&r43c, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterval(3000)) == .toCheck, "43. ambiguïté, un fichier de plus : à vérifier")
+// Sans ambiguïté, le même fichier de plus que la référence est identifié : prêt.
+var r43d = ReadyProof(day: n27)
+for t in [120.0, 122.5] { r43d.read(pending: [attente27], ready: matin27, now: n27.addingTimeInterval(t), calendar: cal) }
+check(settle(&r43d, [], [pret("01/12/2026")] + matin27, at: n27.addingTimeInterval(3000)) == .ready, "43. sans ambiguïté, le nouveau arrive au-dessus : prêt")
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)

@@ -3548,8 +3548,10 @@ struct ReadyProof: Equatable {
     /// ET au moins un fichier possible de plus qu'elle : le plus haut est alors forcément un fichier arrivé après la demande.
     /// Relecture du 30 nov. (Victor) : sans référence, un ancien export du même jour, déjà disponible avant la demande, a une date
     /// d'expiration compatible et serait annoncé « prêt » à tort. Sans référence : « fichier disponible à vérifier », jamais « prêt ».
+    /// Relecture du 30 nov. (Victor, 2e passe) : deux demandes indiscernables vues (ambiguïté) : l'ordre ne prouve pas lequel est
+    /// le sien. Jamais « prêt » ni date attribuée par cette règle : « à vérifier », comme avant le 27 nov.
     private func topAllowed(_ r: Int) -> Bool {
-        guard let baseline else { return false }
+        guard let baseline, !ambiguous else { return false }
         return r > baseline
     }
 
