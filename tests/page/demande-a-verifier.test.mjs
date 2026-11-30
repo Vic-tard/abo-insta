@@ -80,7 +80,9 @@ test("« Demande à vérifier » sans ligne du jour : texte neutre", async () =>
   await page.close();
 });
 
-test("« Vérifier dans Instagram » rouvre la liste en mode demande, sans refaire tout le parcours", async () => {
+// iPhone du 30 nov. (build 27) : en mode demande, un export déjà prêt (plus de ligne « En attente ») faisait dire au bandeau
+// « Touche Créer une exportation ». Le mode « récupérer » confirme la demande du jour OU montre le fichier disponible.
+test("« Vérifier dans Instagram » rouvre la liste en mode récupérer, sans refaire tout le parcours", async () => {
   const page = await open();
   await toInstagram(page);
   await page.evaluate(() => window.zyeutoMeta("unsure", { today: true }));
@@ -89,7 +91,7 @@ test("« Vérifier dans Instagram » rouvre la liste en mode demande, sans refai
   await page.click("#gf-get");
   const after = (await sent(page)).slice(before).filter((m) => m.type === "meta");
   assert.equal(after.length, 1);
-  assert.equal(after[0].mode, "request", "Instagram s'ouvre sur la liste : la coque reconnaît la demande déjà là");
+  assert.equal(after[0].mode, "get", "Instagram s'ouvre sur la liste : la coque reconnaît la demande du jour ou le fichier prêt, sans jamais proposer d'en créer une");
   assert.doesNotMatch(await gfText(page), /Zieuton en haut/, "pas d'écran intermédiaire");
   await page.close();
 });
