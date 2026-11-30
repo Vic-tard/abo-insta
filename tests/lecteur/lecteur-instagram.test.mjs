@@ -434,3 +434,49 @@ test("FOU-138 : « JSON » coché par son rond (sans texte) est vu, et la touche
   assert.equal(taps.length, 1);
   assert.match(taps[0], /^HTML/);
 });
+
+test("FOU-142 : le texte gris d'une rubrique (bloc qui contient « Tout sélectionner ») n'est pas une touche de bouton", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    window.__sent = [];
+    const h = (n) => ({ postMessage: (b) => window.__sent.push({ n, b }) });
+    window.webkit = { messageHandlers: { zyeutoState: h("state"), zyeutoTap: h("tap"), zyeutoRing: h("ring") } };
+  });
+  await page.goto("file://" + root + "tests/lecteur/pages/cases-rubrique-texte.html");
+  await page.evaluate(READER);
+  await page.click("#gris");
+  await page.click("#tout");
+  await page.click("text=Followers et suivi(e)s");
+  const taps = await page.evaluate(() => window.__sent.filter((x) => x.n === "tap").map((x) => x.b));
+  await page.close();
+  // (toucher le libellé d'une case envoie aussi la touche de la case elle-même, comme dans un vrai navigateur)
+  assert.ok(taps.length >= 3);
+  // Texte gris : touche « hors bouton » (préfixe ~), jamais d'alerte côté coque, et sans « Tout sélectionner ».
+  assert.match(taps[0], /^~Avec qui/);
+  assert.doesNotMatch(taps[0], /Tout sélectionner/);
+  // Le vrai lien « Tout sélectionner » reste vu comme un bouton (l'alerte reste juste).
+  assert.equal(taps[1], "Tout sélectionner");
+  // La case « Followers et suivi(e)s » (label qui contient sa case) reste un bouton.
+  assert.ok(taps.slice(2).some((t) => /^Followers et suivi\(e\)s/.test(t)));
+});
+
+test("FOU-142 : une vraie commande qui contient un lien d'aide reste un bouton ; le lien envoie son propre libellé", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    window.__sent = [];
+    const h = (n) => ({ postMessage: (b) => window.__sent.push({ n, b }) });
+    window.webkit = { messageHandlers: { zyeutoState: h("state"), zyeutoTap: h("tap"), zyeutoRing: h("ring") } };
+  });
+  await page.goto("file://" + root + "tests/lecteur/pages/format-html-lien-aide.html");
+  await page.evaluate(READER);
+  await page.click("#mot-html");
+  await page.click("#aide");
+  const taps = await page.evaluate(() => window.__sent.filter((x) => x.n === "tap").map((x) => x.b));
+  await page.close();
+  assert.equal(taps.length, 2);
+  // Toucher la ligne : un bouton (pas de « ~ »), qui envoie « HTML » sans le libellé du lien.
+  assert.match(taps[0], /^HTML\b/);
+  assert.doesNotMatch(taps[0], /En savoir plus/);
+  // Toucher le lien : son propre libellé, rien de la ligne.
+  assert.equal(taps[1], "En savoir plus");
+});

@@ -1152,8 +1152,33 @@ final class MetaViewController: UIViewController {
         (function () {
           document.addEventListener('click', function (e) {
             var el = e.target && e.target.closest ? e.target.closest('button,a,label,input[type=radio],[role=button],[role=link],[role=radio],[role=checkbox],[role=menuitem],[role=option],[tabindex]') : null;
+            // FOU-142 (simulateur, 30 nov.) : un bloc touchable peut contenir d'autres boutons « séparés » (qui ne contiennent pas
+            // la touche). Deux cas :
+            // - conteneur de rubrique de la page des cases (il contient aussi des cases) : toucher son texte gris envoyait tout le
+            //   bloc, donc « Tout sélectionner », et le bandeau grondait « Oups, pas le bon choix ! ». La touche devient « hors bouton » ;
+            // - vraie commande avec un lien à part (ligne « HTML » + lien d'aide) : elle reste un bouton, mais on n'envoie que son
+            //   propre texte, sans le libellé du lien. Toucher le lien lui-même envoie le libellé du lien (closest le trouve d'abord).
+            var own = '';
+            if (el) {
+              var seps = Array.prototype.filter.call(el.querySelectorAll('button,a,[role=button],[role=link]'), function (c) {
+                return c !== el && !c.contains(e.target);
+              });
+              if (seps.length) {
+                var boxes = el.querySelectorAll('label,[role=checkbox]').length + (el.querySelectorAll('input[type=checkbox]').length > 1 ? 1 : 0);
+                if (boxes) el = null;
+                else {
+                  var parts = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), tn;
+                  while ((tn = w.nextNode())) {
+                    var inSep = seps.some(function (c) { return c.contains(tn); });
+                    var v = tn.nodeValue.replace(/\s+/g, ' ').trim();
+                    if (!inSep && v) parts.push(v);
+                  }
+                  own = parts.join(' ');
+                }
+              }
+            }
             var n = el || e.target;
-            var t = (n.innerText || (n.getAttribute && n.getAttribute('aria-label')) || '').trim();
+            var t = own || (n.innerText || (n.getAttribute && n.getAttribute('aria-label')) || '').trim();
             // FOU-138 (simulateur, 30 nov.) : le rond d'un choix (« JSON ») n'a pas de texte à lui. On prend celui de sa ligne,
             // sinon le bon choix n'était pas vu et « Enregistrer » déclenchait une fausse alerte « pas le bon réglage ».
             if (!t && el) {
@@ -2486,9 +2511,10 @@ final class MetaViewController: UIViewController {
                         tip: "Pour valider ton choix chez Instagram.", look: "button", screen: steps[index].screen)
         }
         // FOU-137 : pas d'adresse e-mail dans « Avertir » : Instagram grise « Commencer l'exportation ». On le dit avant tout le reste.
+        // FOU-142 (simulateur, 30 nov.) : Instagram a redemandé l'adresse sur le compte de test ; on rassure sans promettre que c'est systématique.
         if steps[index].final, sentAt == nil, notifyMissing {
             return Step(verb: "D'abord, touche", target: "Avertir",
-                        tip: "Sans adresse e-mail, Instagram grise « Commencer l'exportation ». Ajoute la tienne, puis « Enregistrer ».",
+                        tip: "Instagram peut te redemander ton e-mail. Ajoute-le, puis « Enregistrer » : sans lui, « Commencer l'exportation » reste grisé.",
                         look: "row", screen: steps[index].screen)
         }
         // Résumé lu avec tous les bons réglages (une seule information, « Depuis le début », JSON) : ✓ avant la dernière touche.
