@@ -3096,12 +3096,14 @@ if (!window.ZYEUTO_APP) {
   /* Roue du jour (29 nov., Victor) : fond rose poudré (prune en sombre), halo discret, roue rose et corail.
      Le zieuteur regarde depuis le coin, derrière son rebord prune, à l'écart de la roue, de la flèche et du bouton. */
   html.bbx #wheel-page.bilan.fullpage { background: linear-gradient(175deg, #FCEEF3 0%, #F6CFDD 100%); }
-  html.bbx .wp-stage { --wb: min(268px, 64vw); padding: 30px 0 58px; }
+  html.bbx .wp-stage { --wb: min(268px, 64vw); padding: 30px 0 50px; }
   html.bbx .wb-rays { inset: -20%; background: radial-gradient(circle, rgb(255 255 255 / .75) 0%, rgb(255 236 243 / .55) 38%, rgb(242 168 198 / .25) 55%, rgb(242 168 198 / 0) 70%); -webkit-mask: none; mask: none; animation: none !important; }
   html.bbx .wb-rim { box-shadow: 0 16px 32px rgb(69 28 49 / .22), inset 0 2px 0 rgb(255 255 255 / .7), inset 0 -3px 0 rgb(0 0 0 / .15); }
   html.bbx .wb-n { display: inline-block; font: inherit; }
-  html.bbx .wp-guy { right: max(6px, calc(50% - var(--wb) / 2 - 110px)); bottom: 0; top: auto !important; width: clamp(100px, 28vw, 120px); filter: drop-shadow(0 8px 12px rgb(69 28 49 / .2)); }
-  html.bbx .wp-guy .bb-av { border-radius: 0 0 14px 14px; }
+  /* Placé d'après le décor fixe de la roue (--wb), jamais à moins de 16 points du bord ; même place avant et après le tirage.
+     La boîte s'arrête sous le rebord (78 %), pour que le rebord touche le bas de la scène. */
+  html.bbx .wp-guy { right: max(16px, calc(50% - var(--wb) / 2 - 104px)); bottom: 0; top: auto !important; width: clamp(92px, 25vw, 108px); aspect-ratio: 1 / .78; overflow: visible; filter: drop-shadow(0 6px 10px rgb(69 28 49 / .22)); }
+  html.bbx .wp-guy .bb-av { position: absolute; left: 0; top: 0; width: 100%; overflow: visible; }
   @media (prefers-color-scheme: dark) {
     html.bbx:not([data-theme="light"]) #wheel-page.bilan.fullpage { background: linear-gradient(175deg, #3B162B 0%, #24101B 100%); }
     html.bbx:not([data-theme="light"]) #wheel-page .fp-head p { color: #FBE6EE; }
@@ -3195,12 +3197,23 @@ if (!window.ZYEUTO_APP) {
   html.bbx .onb-slide > * { flex-shrink: 0; }
   html.bbx .onb-slide > :first-child { margin-top: auto; }
   html.bbx .onb-slide > :last-child { margin-bottom: auto; }
-  html.bbx .onb .bb-perch { height: auto; align-self: flex-end; width: 104px; margin: 0 14px -18px 0; }
-  html.bbx .onb .bb-perch .bb-mur { left: -6%; right: -6%; border-radius: 12px 12px 6px 6px; }
+  /* Le muret prune est soudé au bord haut de la carte (il la chevauche de 10 points) : les pattes s'y appuient. */
+  html.bbx .onb .bb-perch { height: auto; align-self: flex-end; width: 104px; margin: 0 20px -28px 0; position: relative; z-index: 2; }
+  html.bbx .onb .bb-perch .bb-mur { left: -8%; right: -8%; border-radius: 12px; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .18), inset 0 -3px 0 rgb(30 8 20 / .35), 0 4px 8px rgb(69 28 49 / .25); }
+  html.bbx .onb .bb-perch + .onb-art { padding-top: 26px; }
+  /* Petit iPhone : tout tient sans défiler (texte jusqu'au bout, points et bouton visibles). */
   @media (max-height: 700px) {
-    html.bbx .onb-slide { gap: 12px; }
+    html.bbx .onb-slide { gap: 10px; }
     html.bbx .onb-art { min-height: 0; padding: 14px; }
-    html.bbx .onb .bb-perch { width: 88px; margin-bottom: -12px; }
+    html.bbx .onb .bb-perch + .onb-art { padding-top: 22px; }
+    html.bbx .onb .bb-perch { width: 84px; margin-bottom: -22px; }
+    html.bbx .onb-slide h2 { font-size: 26px; }
+    html.bbx .onb-slide p { font-size: 14.5px; line-height: 1.38; }
+    html.bbx .flow .fi span.ic, html.bbx .flow .fi span.ic img { width: 48px; height: 48px; }
+    html.bbx .onb .mock { padding: 10px; gap: 7px; }
+    html.bbx .onb .mock-stats div { padding-top: 6px; padding-bottom: 6px; }
+    html.bbx .onb-slide:nth-child(3) { gap: 8px; }
+    html.bbx .onb-slide:nth-child(3) h2 { font-size: 24px; }
   }
 
   /* ---------- Visite de la démo (bulles) ---------- */
@@ -6910,7 +6923,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-11-29-1226";
+const BUILD = "2026-11-30-1120";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7942,7 +7955,10 @@ function bbAvatar(look = {}, gold = false, { pose = "p01", wall = true, bg = tru
   // Le dôme 3D est plus haut que l'ancien rond : les chapeaux se posent sur le vrai haut de la tête.
   const hatDy = ((top + ht * k) - (cy - 20 * s)) / s;
   const back = bgl ? `background:linear-gradient(180deg,${bgl.bg[0]},${bgl.bg[1]})` : "";
-  const wallSvg = !wall ? "" : wl
+  // wall "ledge" : petit rebord prune arrondi, juste assez large pour les pattes (roue du jour).
+  const wallSvg = !wall ? "" : wall === "ledge"
+    ? `<defs><linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6A3352"/><stop offset=".5" stop-color="#4A1F37"/><stop offset="1" stop-color="#3B162B"/></linearGradient></defs><rect x="9" y="64" width="82" height="13" rx="6.5" fill="url(#${id}w)"/><path d="M15 66.2h70" stroke="#fff" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/>`
+    : wl
     ? `<rect x="-2" y="64" width="104" height="40" fill="${wl.color}"/>${wl.pattern || ""}`
     : `<defs><linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5E2C47"/><stop offset=".45" stop-color="#4A1F37"/><stop offset="1" stop-color="#3B162B"/></linearGradient></defs><rect x="-2" y="64" width="104" height="40" fill="url(#${id}w)"/><path d="M8 66.6h84" stroke="#fff" stroke-opacity=".16" stroke-width="1.6" stroke-linecap="round"/>`;
   const acc = `${face ? face.svg : ""}${eyes ? eyes.svg : ""}${hat ? `<g transform="translate(0 ${(hatDy + (hat.dy || 0)).toFixed(2)})">${hat.svg}</g>` : ""}`;
@@ -8025,7 +8041,7 @@ function renderWheel() {
   const sub = $("tile-wheel-sub");
   sub.textContent = done ? "Reviens demain" : "1 tour gratuit"; sub.classList.toggle("on", !done);
   if (wheelBusy) return;
-  $("wheel-body").innerHTML = `<div class="wp-stage" id="wp-stage" style="--skin:${plusGold() ? "#f3c853" : "#fff"}">${bigWheelHTML()}<span class="wp-guy" id="wp-guy">${bbAvatar({ ...zy().look, wall: "" }, plusGold(), { pose: "p08", bg: false })}</span></div>
+  $("wheel-body").innerHTML = `<div class="wp-stage" id="wp-stage" style="--skin:${plusGold() ? "#f3c853" : "#fff"}">${bigWheelHTML()}<span class="wp-guy" id="wp-guy">${bbAvatar({ ...zy().look, wall: "" }, plusGold(), { pose: "p08", bg: false, wall: "ledge" })}</span></div>
     <p class="wb-res${done ? " win" : ""}" id="zy-wheel-res">${done ? esc(z.spunText || "Déjà tournée aujourd'hui.") : "Jusqu'à 100 points !"}</p>
     <button class="qz-go wb-go" type="button" id="zy-spin" ${done ? "disabled" : ""}>${done ? "Reviens demain" : "Tourner"}</button>`;
   $("zy-spin").addEventListener("click", spinWheel);
