@@ -69,6 +69,7 @@ Les dates exactes sont dans Linear.
 
 ## 6. Prochaines étapes, dans l'ordre
 
+0. **30 nov.** : test iPhone du build 26, B1 en échec. Le diagnostic montre que Zieuton ne lisait pas les dates d'Instagram (date en 2e ligne d'un bloc). Correctif = build 27 (lecture ligne par ligne, texte lu au diagnostic, bandeau qui ne repasse plus à « Créer une exportation »). Détail : `docs/VALIDATION-BUILD-27.md`. Attend l'accord de Victor pour fusionner, puis son build 27 et B1 à B6.
 1. PR #160 (déjà fusionnée le 22 nov., en canal test) : tests sur iPhone U11 à U14, consignés dans FOU-105. Ensuite seulement, et avec l'accord de Victor, une PR séparée la passe en canal stable.
 2. FOU-105 : tests restants sur le build 23, à consigner.
 3. FOU-128 : achats en sandbox, avant le 4 déc.
