@@ -986,6 +986,11 @@ final class MetaViewController: UIViewController {
     private var pickMemory = PickMemory()
     /// FOU-121 P5 : ce que dit la ligne « Personnaliser les informations » du résumé ('followers', 'one' ou '').
     private var summaryInfo = ""
+    /// FOU-137 : la ligne « Avertir » du résumé n'a pas d'adresse e-mail (Instagram grise alors « Commencer l'exportation »).
+    /// Gardé en mémoire quand la ligne sort de l'écran en défilant ; oublié quand la ligne montre une adresse, ou à une nouvelle demande.
+    private var notifyMissing = false
+    /// FOU-137 / FOU-136 : écran d'Instagram hors des étapes, mais connu : fenêtre « Avertir » ('notify') ou conditions ('terms').
+    private var sideScreen = ""
     /// Instagram a dit « mot de passe incorrect ».
     private var badPassword = false
     /// FOU-121 P2 : Instagram dit que l'identifiant ne correspond à aucun compte.
@@ -1146,9 +1151,17 @@ final class MetaViewController: UIViewController {
     static let readerJS = #"""
         (function () {
           document.addEventListener('click', function (e) {
-            var el = e.target && e.target.closest ? e.target.closest('button,a,label,[role=button],[role=link],[role=radio],[role=checkbox],[role=menuitem],[role=option],[tabindex]') : null;
+            var el = e.target && e.target.closest ? e.target.closest('button,a,label,input[type=radio],[role=button],[role=link],[role=radio],[role=checkbox],[role=menuitem],[role=option],[tabindex]') : null;
             var n = el || e.target;
             var t = (n.innerText || (n.getAttribute && n.getAttribute('aria-label')) || '').trim();
+            // FOU-138 (simulateur, 30 nov.) : le rond d'un choix (« JSON ») n'a pas de texte à lui. On prend celui de sa ligne,
+            // sinon le bon choix n'était pas vu et « Enregistrer » déclenchait une fausse alerte « pas le bon réglage ».
+            if (!t && el) {
+              for (var p = el.parentElement, k = 0; p && k < 4 && !t; p = p.parentElement, k++) {
+                var pt = (p.innerText || '').trim();
+                if (pt && pt.length <= 200) t = pt;
+              }
+            }
             // Touche hors d'un bouton (texte, fond) : marquée « ~ », elle ne déclenche jamais d'alerte.
             if (t) window.webkit.messageHandlers.zyeutoTap.postMessage((el ? '' : '~') + t.slice(0, 300));
           }, true);
@@ -1250,7 +1263,37 @@ final class MetaViewController: UIViewController {
             if (/(^|\s)1\s*(élément|element|item)\b/.test(t)) return 'one';
             return '';
           };
+          var emailField = function () {
+            // Simulateur (30 nov.) : la case d'Instagram n'a ni type « email » ni texte d'aide en attribut. Toute case de texte visible compte.
+            // Son libellé flottant (« Ajoutez une adresse e-mail ») est posé par-dessus : la case est visible si sa ligne l'est.
+            return Array.prototype.some.call(document.querySelectorAll('input:not([type=password]):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])'), function (el) {
+              return vis(el) || (!!el.parentElement && vis(el.parentElement)) || (!!el.parentElement && !!el.parentElement.parentElement && vis(el.parentElement.parentElement));
+            });
+          };
+          // FOU-137 (simulateur, 30 nov.) : la ligne « Avertir » du résumé. Sans adresse e-mail (« Veuillez choisir un mode de livraison »),
+          // Instagram grise « Commencer l'exportation ». Réponse : 'missing', 'ok', ou '' (ligne pas visible). L'adresse n'est jamais lue.
+          var notifyState = function () {
+            // Dans la fenêtre « Avertir » elle-même (case à remplir), rien à conclure : le texte d'explication n'est pas la ligne du résumé.
+            if (emailField()) return '';
+            var t = rowVal(['avertir', 'notify']);
+            if (t === null) return '';
+            return /veuillez choisir|choisir un mode|ajoutez une adresse|choose a delivery|select a delivery|add an email/.test(t) ? 'missing' : 'ok';
+          };
+          // FOU-138 : l'option cochée sur l'écran « Période » ou « Format » (première ligne de son libellé), '' sinon.
+          var choice = function () {
+            var els = document.querySelectorAll('input[type=radio],[role=radio]');
+            for (var i = 0; i < els.length; i++) {
+              var el = els[i];
+              if (!(el.checked === true || el.getAttribute('aria-checked') === 'true')) continue;
+              var row = el.closest('label,[role=radio],li,[role=row]') || el.parentElement;
+              for (var up = 0; up < 4 && row && !low(row) && row.parentElement; up++) row = row.parentElement;
+              if (row && row.getClientRects().length) return low(row).split('\n')[0].slice(0, 60);
+            }
+            return '';
+          };
           var screen = function () {
+            // FOU-137 : fenêtre « Avertir » d'Instagram (une case pour l'adresse e-mail, pas de lignes du résumé).
+            if (seeAny(['avertir', 'notify']) && emailField() && rowVal(['période', 'date range']) === null) return 'notify';
             // Résumé « Confirmer votre exportation » : reconnu par son titre aussi (le bouton « Commencer » est souvent plus bas, hors de l'écran).
             // … ou par ses lignes « Période » et « Format » visibles avec leur valeur (le titre n'est pas toujours affiché).
             if (has(START) || seeAny(['confirmer votre exportation', 'confirm your export'])
@@ -1284,6 +1327,8 @@ final class MetaViewController: UIViewController {
             if (has(CREATE) || listShown()) return 'home';
             // Un cran trop haut : « Vos informations et autorisations », avec la ligne « Exporter vos informations ».
             if (seeAny(['vos informations et autorisations', 'your information and permissions']) && seeAny(['exporter vos informations', 'export your information'])) return 'up';
+            // FOU-136 (simulateur, 30 nov.) : nouvelles conditions d'Instagram, avec un seul bouton « Accepter ».
+            if (seeAny(['accepter', 'accept', "j'accepte", 'i agree']) && /conditions générales|conditions d'utilisation|terms of use|terms of service/.test((document.body.innerText || '').toLowerCase())) return 'terms';
             return '';
           };
           // FOU-118 : où est le bouton à toucher ? On renvoie seulement sa position ; Zieuton dessine le cercle
@@ -1517,6 +1562,8 @@ final class MetaViewController: UIViewController {
             // Page des cases bien visible (« Tout sélectionner », « Followers et suivi(e)s ») : ce n'est pas une demande de mot de passe,
             // même si Instagram garde un champ caché dans la page.
             if (login && seeAny(['tout sélectionner', 'select all', 'tout effacer', 'clear all', 'followers et suivi(e)s', 'followers and following'])) login = false;
+            // FOU-137 : la case « adresse e-mail » de la fenêtre « Avertir » n'est pas une connexion (aucun champ de mot de passe).
+            if (login && seeAny(['avertir', 'notify']) && emailField() && !Array.prototype.some.call(document.querySelectorAll('input[type=password]'), vis)) login = false;
             // FOU-121 P2 : une erreur n'est signalée que si Instagram l'affiche vraiment (phrase visible à l'écran, pas une explication).
             var badpw = login && seeText(BADPW);
             // FOU-121 P2 : identifiant inconnu (C5), seulement sur l'écran de connexion.
@@ -1541,7 +1588,7 @@ final class MetaViewController: UIViewController {
             var create = has(CREATE);
             // La liste des exports est lue sur l'accueil, ou dans la fenêtre qui la montre par-dessus (17 nov.).
             var list = create || listShown();
-            window.webkit.messageHandlers.zyeutoState.postMessage({ locked: locked(), rows: list ? pendingRows() : null, ready: list ? readyRows() : null, cookies: cookies, login: login, badpw: badpw, nouser: nouser, codebad: codebad, code: code, pending: pending, screen: login || code ? '' : screen(), flow: inFlow(), pick: login || code ? null : pickState(), info: login || code ? '' : summaryInfo(), start: has(START), create: create, dl: __DL__ });
+            window.webkit.messageHandlers.zyeutoState.postMessage({ locked: locked(), rows: list ? pendingRows() : null, ready: list ? readyRows() : null, cookies: cookies, login: login, badpw: badpw, nouser: nouser, codebad: codebad, code: code, pending: pending, screen: login || code ? '' : screen(), flow: inFlow(), pick: login || code ? null : pickState(), info: login || code ? '' : summaryInfo(), notify: login || code ? '' : notifyState(), choice: login || code ? '' : choice(), start: has(START), create: create, dl: __DL__ });
           }, 700);
         })();
         """#
@@ -2326,6 +2373,11 @@ final class MetaViewController: UIViewController {
             return Step(verb: LeaveHint.verb(existing: existingRequest, today: existingToday),
                         target: LeaveHint.title(existing: existingRequest, today: existingToday), tip: LeaveHint.tip)
         }
+        if sideScreen == "terms" {
+            // FOU-136 : écran des conditions d'Instagram. C'est Instagram qui demande ; Zieuton ne touche rien à la place de l'utilisateur.
+            return Step(verb: "Instagram te montre", target: "ses nouvelles conditions",
+                        tip: "C'est Instagram qui demande, pas Zieuton. Lis-les, puis touche « Accepter » en bas si tu es d'accord : je reprends juste après.")
+        }
         if cookiesShown {
             return Step(verb: "Cookies : touche", target: "Refuser les cookies optionnels",
                         tip: "Instagram marche pareil, et Zieuton n'en a pas besoin.")
@@ -2394,6 +2446,10 @@ final class MetaViewController: UIViewController {
                         tip: "Je vérifie qu'elle est dans la liste.")
         }
         if !requesting, !downloading { return getStep(getBanner) }
+        if sideScreen == "notify" {
+            return Step(verb: "Instagram veut ton e-mail :", target: "tape-le, puis Enregistrer",
+                        tip: "C'est là qu'Instagram te préviendra quand ton export sera prêt. Tu le tapes chez Instagram : Zieuton ne le voit pas.")
+        }
         if lostShown {
             // FOU-121 : écran inconnu = pas forcément une erreur (vérification, chargement, nouvelle interface). Rien ne se recharge tout seul.
             return Step(verb: "Je ne reconnais pas encore", target: "cet écran",
@@ -2420,7 +2476,7 @@ final class MetaViewController: UIViewController {
             if pickChecked > 1 {
                 let more = pickChecked - 1
                 return Step(verb: "Encore \(more) case\(more > 1 ? "s" : "") en trop :", target: "Tout effacer",
-                            tip: "Touche « Tout effacer » dans chaque rubrique, puis recoche seulement « Followers et suivi(e)s ».", look: "link", screen: "pick")
+                            tip: "Chaque rubrique a son « Tout effacer », le premier tout en haut : fais défiler la liste. Puis recoche seulement « Followers et suivi(e)s ».", look: "link", screen: "pick")
             }
             return Step(verb: "✓ Bonne case cochée ! Maintenant,", target: "Enregistrer", tip: "Tout en bas de la liste.", look: "button", screen: "pick")
         }
@@ -2428,6 +2484,12 @@ final class MetaViewController: UIViewController {
         if steps[index].pick, pickedAt == index {
             return Step(verb: "✓ Bon choix ! Maintenant,", target: "Enregistrer",
                         tip: "Pour valider ton choix chez Instagram.", look: "button", screen: steps[index].screen)
+        }
+        // FOU-137 : pas d'adresse e-mail dans « Avertir » : Instagram grise « Commencer l'exportation ». On le dit avant tout le reste.
+        if steps[index].final, sentAt == nil, notifyMissing {
+            return Step(verb: "D'abord, touche", target: "Avertir",
+                        tip: "Sans adresse e-mail, Instagram grise « Commencer l'exportation ». Ajoute la tienne, puis « Enregistrer ».",
+                        look: "row", screen: steps[index].screen)
         }
         // Résumé lu avec tous les bons réglages (une seule information, « Depuis le début », JSON) : ✓ avant la dernière touche.
         // Relecture ChatGPT (P5) : seulement si l'unique information est prouvée être « Followers et suivi(e)s ».
@@ -2663,6 +2725,10 @@ final class MetaViewController: UIViewController {
         }
         // « Créer une exportation » retouché plus tard : on reprend au début, sans gronder.
         if index > 0, hit(steps[0].wait) { index = 1; warning = nil; showStep(); return }
+        // FOU-137 : « Avertir » et sa fenêtre (adresse e-mail, « Enregistrer ») font partie de la demande : jamais « mauvais bouton ».
+        if screenKey == "notify" || has(["Avertir", "Notify"]) { if warning != nil { warning = nil; showStep() }; return }
+        // FOU-136 : « Accepter » les conditions d'Instagram, c'est le choix de l'utilisateur : rien à dire.
+        if screenKey == "terms" { return }
         // « Exporter vos informations » (un cran trop haut) : c'est le bon chemin pour revenir.
         if has(["Exporter vos informations", "Export your information"]) { return }
         // Flèche retour, croix, Annuler : la personne revient en arrière, très bien.
@@ -2738,12 +2804,24 @@ final class MetaViewController: UIViewController {
             if before != (pickChecked, pickFollowers), steps[index].screen == "pick" { showStep() }
         }
         if mainFrame, let info = state["info"] as? String { summaryInfo = info }
+        if mainFrame, let n = state["notify"] as? String, !n.isEmpty, (n == "missing") != notifyMissing {
+            notifyMissing = n == "missing"
+            showStep()
+        }
+        // FOU-138 : le bon choix (« Depuis le début », « JSON ») est vu coché à l'écran : il compte, même si la touche n'a pas été lue.
+        if mainFrame, let c = state["choice"] as? String, !c.isEmpty, steps[index].pick, pickedAt != index,
+           (state["screen"] as? String) == steps[index].screen,
+           (steps[index].ok ?? []).contains(where: { !$0.isEmpty && Self.norm(c).contains(Self.norm($0)) }) {
+            pickedAt = index
+            if warning != nil { warning = nil }
+            showStep()
+        }
         if let scr = state["screen"] as? String, !scr.isEmpty {
             if scr != screenKey { screenKey = scr; screenSince = now }
             if scr == "pick" || scr == "home" { pickRedo = false }
             // Relecture ChatGPT (P5) : la mémoire des cases ne repart de zéro qu'à une vraie nouvelle demande (accueil de l'export,
             // où Instagram remet ses cases par défaut). Jamais sur un délai, un chargement ou un défilement.
-            if PickMemory.resets(onScreen: scr) { pickMemory = PickMemory() }
+            if PickMemory.resets(onScreen: scr) { pickMemory = PickMemory(); notifyMissing = false }
             // Arrivé au résumé : la référence des lignes « En attente » est figée (la nouvelle ligne ne doit pas devenir la référence).
             if scr.hasPrefix("summary") { proof.freeze() }
             if scr.hasPrefix("summary:") { lastSummary = scr }
@@ -2797,6 +2875,8 @@ final class MetaViewController: UIViewController {
         if code != codeShown { codeShown = code; if BannerPhases.clearsWarning(.codeChanged) { warning = nil }; showStep() }
         let cookies = now.timeIntervalSince(seenCookies) < 1.6
         if cookies != cookiesShown { cookiesShown = cookies; showStep() }
+        let side = now.timeIntervalSince(seenScreen) < 1.6 && ["notify", "terms"].contains(screenKey) ? screenKey : ""
+        if side != sideScreen { sideScreen = side; showStep() }
         // Connexion finie (mot de passe, puis code s'il y en a un) : Zieuton prévient de l'alerte d'Instagram avant qu'elle arrive.
         if login { sawLogin = true }
         if sawLogin, !loginAlertShown, !login, code.isEmpty, !webView.isLoading,
@@ -3384,7 +3464,9 @@ enum BannerPhases {
 
     /// file : on récupère ou on guette le fichier ; requested : « Commencer l'exportation » touché (ou demande à vérifier).
     static func current(login: Bool, code: Bool, finalStep: Bool, requested: Bool, file: Bool) -> Int {
-        if login || code { return 0 }
+        // FOU-140 (simulateur, 30 nov.) : mot de passe redemandé à « Commencer l'exportation » : on reste à « Demande »,
+        // les étapes déjà faites restent cochées (sinon l'utilisateur croit avoir tout perdu).
+        if login || code { return (finalStep || requested) && !file ? 2 : 0 }
         if file { return 3 }
         if requested || finalStep { return 2 }
         return 1
