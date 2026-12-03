@@ -69,7 +69,11 @@ Fais ce tour deux fois : une fois en mode clair, une fois en sombre (Centre de c
 | 25 | Touche « Découvrir Plus › » | Écran prune et or : Zieuteur doré en haut, 3 formules avec les prix d'Apple, bouton « Continuer avec… », tout tient sans défiler (même sur petit écran) | FOU-128 (#198) |
 | 26 | Après l'achat du test 19 | Écran doré de succès ; à sa fermeture, l'import en attente reprend | FOU-128 (#198) |
 
-Les tests 24 à 26 ne valent que si la PR #198 (direction visuelle Plus, page seule) est fusionnée avant tes tests. Sinon, ils passent au prochain tour.
+| 27 | Réglages > Mon compte : passe au compte 2, ouvre les offres Plus | Prix des comptes 2 et 3 (ceux d'Apple, plus bas que le compte 1) | FOU-128 (#198) |
+| 28 | Offres Plus : touche une formule, puis « Annuler » dans la fenêtre d'Apple | Tu restes sur les offres, sans message d'erreur ni écran doré | FOU-128 (#198) |
+| 29 | Mode avion, ouvre les offres Plus ; enlève le mode avion, touche « Réessayer » | « Prix indisponible » puis les prix reviennent | FOU-128 (#198) |
+
+Les tests 24 à 29 portent sur la nouvelle direction visuelle de Zieuton Plus (PR #198, page seule), validée par Victor le 3 déc.
 
 ## Ce que les tests automatiques couvrent déjà
 
