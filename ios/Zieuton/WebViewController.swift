@@ -2227,6 +2227,12 @@ final class MetaViewController: UIViewController {
         let all = UIStackView(arrangedSubviews: [top, head, lower])
         all.axis = .vertical
         all.spacing = 10
+        // FOU-143 (simulateur, 30 nov.) : sur le résumé, le bouton redessiné « Commencer l'exportation » mordait sur le bas des
+        // pastilles ‹ › du titre. Le titre garde toute la hauteur des pastilles, un peu plus d'air avant le bouton, et les
+        // pastilles restent au premier plan.
+        head.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+        all.setCustomSpacing(14, after: head)
+        all.bringSubviewToFront(head)
         all.translatesAutoresizingMaskIntoConstraints = false
         banner.addSubview(all)
         NSLayoutConstraint.activate([
