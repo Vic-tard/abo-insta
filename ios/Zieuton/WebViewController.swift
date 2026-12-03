@@ -2545,8 +2545,9 @@ final class MetaViewController: UIViewController {
         }
         if !requesting, !downloading { return getStep(getBanner) }
         if sideScreen == "notify" {
-            return Step(verb: "Instagram veut ton e-mail :", target: "tape-le, puis Enregistrer",
-                        tip: "C'est là qu'Instagram te préviendra quand ton export sera prêt. Tu le tapes chez Instagram : Zieuton ne le voit pas.")
+            // FOU-137 (Victor, 3 déc.) : l'adresse peut déjà être proposée (un rond coché) : « vérifie-le », pas « tape-le ».
+            return Step(verb: "Instagram veut ton e-mail :", target: "vérifie-le, puis Enregistrer",
+                        tip: "Pas d'adresse ? Tape-la. C'est là qu'Instagram te préviendra quand ton export sera prêt. Zieuton ne la voit pas.")
         }
         if lostShown {
             // FOU-121 : écran inconnu = pas forcément une erreur (vérification, chargement, nouvelle interface). Rien ne se recharge tout seul.
