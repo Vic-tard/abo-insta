@@ -481,7 +481,7 @@ test("FOU-142 : une vraie commande qui contient un lien d'aide reste un bouton ;
   assert.equal(taps[1], "En savoir plus");
 });
 
-// ---------- Build 31 : écrans vus sur vrai iPhone le 3 déc. (build 30) ----------
+// ---------- Build 32 : écrans vus sur vrai iPhone le 3 déc. (build 30) ----------
 test("FOU-137 : fenêtre « Avertir » qui propose l'adresse déjà connue (un rond, pas de case) : reconnue, adresse jamais lue", async () => {
   const s = await stateOf("avertir-choix-email.html");
   assert.equal(s.screen, "notify");
