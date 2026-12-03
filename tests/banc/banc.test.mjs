@@ -1,7 +1,9 @@
 // FOU-135 (banc de test bout en bout, étages 1 et 2) : chaque scénario de tests/banc/scenarios.mjs est rejoué dans chaque variante
 // d'écriture d'Instagram (tests/banc/instagram.mjs). Étage 1 : le VRAI lecteur (bloc LECTEUR-INSTAGRAM) lit les pages fabriquées.
 // Étage 2 : ce qu'il a lu passe dans le VRAI cerveau de la coque (ExportProof, ReadyProof, bloc EXPORT-PROOF), compilé avec
-// tests/banc/Banc.swift. Sans compilateur Swift (CI Linux), seul l'étage 1 tourne. Lancer : npm run test:banc (Mac pour l'étage 2).
+// tests/banc/Banc.swift. Étage 3 : la VRAIE page (index.html) reçoit, d'une fausse coque, les messages que la vraie coque enverrait
+// pour ces décisions (zyeutoMeta, zyeutoWatch), et on lit la carte d'export de l'accueil. Sans compilateur Swift (CI Linux),
+// seul l'étage 1 tourne. Lancer : npm run test:banc (Mac pour l'étage 2).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -55,6 +57,39 @@ async function lire(cartes, variante) {
   return st;
 }
 
+// Étage 3 : ce que la coque enverrait à la page pour ces décisions (mêmes messages que WebViewController / ExportWatcher) :
+// demande prouvée → zyeutoMeta('requested') ; demande déjà en cours → 'requested' avec existing ; ligne d'un autre jour → 'unsure' ;
+// chaque vérification → zyeutoWatch({ state }) ; fichier prêt → zyeutoMeta('ready'). On rend le titre de la carte de l'accueil.
+async function carte(sc, out) {
+  const page = await browser.newPage({ viewport: { width: 393, height: 852 }, locale: "fr-FR", reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.ZYEUTO_APP = { version: 13, embedded: true };
+    window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } };
+    localStorage.setItem("abo-prefs", JSON.stringify({ welcomed: true }));
+  });
+  await page.goto("file://" + root + "index.html");
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  const msgs = [];
+  if (out.alreadyPending) msgs.push(["meta", "requested", { existing: true, today: !!out.pendingToday }]);
+  else if (out.proof === "toCheck") msgs.push(["meta", "unsure", { today: false }]);
+  else if (out.proof === "confirmed" || sc.dayKnown) msgs.push(["meta", "requested", { existing: false, today: false }]);
+  for (const st of out.history || []) msgs.push(["watch", st]);
+  if ((out.history || []).includes("ready")) msgs.push(["meta", "ready"]);
+  await page.evaluate((msgs) => {
+    for (const m of msgs) {
+      if (m[0] === "meta") window.zyeutoMeta(m[1], m[2]);
+      else window.zyeutoWatch({ state: m[1], at: new Date().toISOString() });
+    }
+    render();
+  }, msgs);
+  const t = (await page.textContent("#weekly-title")).trim();
+  await page.close();
+  assert.deepEqual(errors, [], "aucune erreur dans la page");
+  return t;
+}
+
 // Ce que chaque carte doit donner à la lecture : une ligne « en attente » ou « prête », avec SA date.
 function attendusLecture(cartes) {
   return { pending: cartes.filter((c) => c.etat !== "pret").map((c) => c.date), ready: cartes.filter((c) => c.etat === "pret").map((c) => c.date) };
@@ -92,6 +127,7 @@ for (const v of Object.keys(VARIANTES)) {
       for (const k of ["proof", "ready", "expiry", "baseline", "ambiguous", "alreadyPending", "pendingToday"]) {
         if (k in a) assert.deepEqual(out[k], a[k], `${k} : attendu ${JSON.stringify(a[k])}, obtenu ${JSON.stringify(out[k])} (historique ${out.history})`);
       }
+      if (a.carte && v === "V1") assert.equal(await carte(sc, out), a.carte, `étage 3 : carte de l'accueil (décisions ${JSON.stringify(out)})`);
       if (a.jamais) assert.ok(!out.history.includes(a.jamais), `jamais « ${a.jamais} » : historique ${out.history}`);
       if (a.historyStart) assert.equal(out.history[0], a.historyStart);
     });
