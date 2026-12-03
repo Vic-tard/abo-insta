@@ -38,8 +38,8 @@ test("textes A et C, et rappels de la coque 25 (décidés par Victor le 25 nov.)
   assert.doesNotMatch(web, /Des nouvelles de ton export/);
 });
 
-test("coque 25 : rappels à 15 min, 1 h, 4 h et 24 h ; les rappels 30 min / 24 h des coques 17 à 24 sont retirés", () => {
-  assert.match(web, /\[\(remind15, 15 \* 60\), \(remind1h, 3600\), \(remind4h, 4 \* 3600\), \(remind24h, 24 \* 3600\)\]/);
+test("FOU-146 : rappels à 10 min, 1 h, 4 h et 24 h ; les rappels 30 min / 24 h des coques 17 à 24 sont retirés", () => {
+  assert.match(web, /\[\(remind15, 10 \* 60\), \(remind1h, 3600\), \(remind4h, 4 \* 3600\), \(remind24h, 24 \* 3600\)\]/);
   assert.doesNotMatch(web, /likelyAfter|3 \* 86400|2 \* 86400/);
   // Les anciens identifiants ne servent plus qu'à être retirés.
   const legacyUses = web.match(/"zy-(likely|last-day|reminder|reminder-24h)"/g) || [];

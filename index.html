@@ -4998,7 +4998,8 @@ $("file").addEventListener("change", (e) => {
   if (files.length === 1 && isBackupName(files[0].name)) return restoreBackup(files[0]);
   if (files.length) importFiles(files);
 });
-async function importFiles(files) {
+// origin (FOU-145) : "request" si l'app a téléchargé ce fichier sur la ligne de la demande ; sinon absent.
+async function importFiles(files, origin) {
   leaveDemo(true);   // Le vrai fichier arrive : on quitte la démo, rien ne s'y mélange.
   openSheet("confirm");
   $("pv-err").hidden = true;
@@ -5012,6 +5013,7 @@ async function importFiles(files) {
   showSwitch(null);
   try {
     pending = await readExport(files).finally(() => { $("pv-radar").hidden = true; });
+    pending.fromRequest = origin === "request";
     // Premier import avec la période « Année dernière » : la liste est incomplète, on le dit avant d'enregistrer.
     const short = !state.snapshots.length && lastYearOnly(pending.followers);
     if (short) {
@@ -5086,7 +5088,7 @@ async function commit(takenAt) {
     // de cette demande devenir prêt. Sinon, la demande est gardée et Zieuton pose la question (askImport), sans rien effacer.
     if (waitingReq) {
       const same = !!(pending && pending.dated && takenAt === pending.date.toISOString());
-      const v = importVerdict(takenAt, same, waitingReq, same && !!pending.exact, exportSeenReady());
+      const v = importVerdict(takenAt, same, waitingReq, same && !!pending.exact, exportSeenReady(), !!(pending && pending.fromRequest));
       delete prefs.importAnswer;
       if (v === "proves") { delete prefs.requestKept; delete prefs.importAsk; endWatchImported(takenAt); }
       else {
@@ -5572,8 +5574,13 @@ function endWatchCleared(req, acct) {
 // - « old » : heure exacte du .zip avant la demande (un ancien fichier) ;
 // - « unsure » : tout le reste (.json seul, heure du .zip sans fuseau, date changée à la main, dans le futur, pas vu prêt).
 // Build 23 : l'heure « DOS » seule d'un .zip ne prouve jamais rien, ni dans un sens ni dans l'autre.
-function importVerdict(takenAt, dated, req, exact, seenReady) {
+// FOU-145 (iPhone, 3 déc.) : les .zip d'Instagram n'ont qu'une heure « DOS » (sans fuseau) : « proves » n'arrivait jamais, et
+// Zieuton demandait « Est-ce bien le fichier ? » même pour le bon. fromRequest : l'app a vu la ligne de la demande prête ET le
+// « Télécharger » touché est sur cette ligne (DownloadProof, coque 31). Avec un .zip d'Instagram, c'est une preuve suffisante,
+// sauf si son heure exacte dit le contraire (fichier fait avant la demande).
+function importVerdict(takenAt, dated, req, exact, seenReady, fromRequest) {
   const t = Date.parse(takenAt), r = Date.parse(req);
+  if (fromRequest && dated && !(exact && t <= r)) return "proves";
   if (!dated || !exact || !(t <= Date.now() + 5 * 60000)) return "unsure";
   if (t <= r) return "old";
   return seenReady ? "proves" : "unsure";
@@ -7270,7 +7277,8 @@ $("plus-change").addEventListener("click", () => { haptic("light"); openPlus("ch
 $("plus-mini").addEventListener("click", () => { haptic("light"); hasPlus() ? openStPage("st-plus") : openPlus(); });
 $("plus-manage").addEventListener("click", () => nativePost({ type: "plus", action: "manage" }));
 window.zyeutoFile = {
-  begin(name) { sharedBusy = true; this.name = name || "export.zip"; this.parts = []; },
+  // FOU-145 : origin = { from: "request" } quand l'app a téléchargé le fichier sur la ligne de la demande (coque 31). Sinon null.
+  begin(name, size, origin) { sharedBusy = true; this.name = name || "export.zip"; this.parts = []; this.origin = origin && origin.from === "request" ? "request" : null; },
   add(b64) {
     const bin = atob(b64), u = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -7278,10 +7286,11 @@ window.zyeutoFile = {
   },
   async end() {
     const file = new File(this.parts, this.name, { type: /\.(json|zieuton)$/i.test(this.name) ? "application/json" : "application/zip" });
-    this.parts = [];
+    const origin = this.origin;
+    this.parts = []; this.origin = null;
     nativePost({ type: "received" });
     // Une sauvegarde Zieuton ouverte avec « Partager → Zieuton » : on la restaure (après vérification).
-    try { await (isBackupName(file.name) ? restoreBackup(file) : importFiles([file])); } finally { sharedBusy = false; }
+    try { await (isBackupName(file.name) ? restoreBackup(file) : importFiles([file], origin)); } finally { sharedBusy = false; }
   },
 };
 async function checkUpdate() {

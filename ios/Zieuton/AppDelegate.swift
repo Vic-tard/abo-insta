@@ -21,7 +21,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
     }
 
     // Zieuton ouvert : « C'est demandé » et « prêt » s'affichent quand même en haut de l'écran.
-    // Les rappels (15 min, 1 h, 4 h, 24 h) non : Zieuton ouvert vérifie déjà lui-même (FOU-126, pas de doublon).
+    // Les rappels (10 min, 1 h, 4 h, 24 h) non : Zieuton ouvert vérifie déjà lui-même (FOU-126, pas de doublon).
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let id = notification.request.identifier
