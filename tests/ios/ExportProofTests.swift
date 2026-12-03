@@ -325,10 +325,10 @@ check(ReadyProof.rank(.ready) > ReadyProof.rank(.pending) && ReadyProof.rank(.pe
 let demande = now
 func ids(_ p: NoticePlan) -> [String] { p.post.map { $0.id } }
 let ok = NoticePlan.sync(requestedAt: demande, now: s(2), auth: .authorized, ready: false, askedShown: false, readyShown: false)
-// Coque 25 (25 nov., Victor) : rappels à 15 min, 1 h, 4 h et 24 h.
+// Coque 25 (25 nov., Victor) : rappels à 15 min, 1 h, 4 h et 24 h. FOU-146 (3 déc.) : le premier passe à 10 min (même identifiant).
 let rappels = ["zy-r15", "zy-r1h", "zy-r4h", "zy-r24h"]
-check(ids(ok) == ["zy-asked"] + rappels, "preuve + autorisé : A, puis les rappels à 15 min, 1 h, 4 h et 24 h")
-for (id, h) in [("zy-r15", 15.0 * 60), ("zy-r1h", 3600), ("zy-r4h", 4 * 3600), ("zy-r24h", 24 * 3600)] {
+check(ids(ok) == ["zy-asked"] + rappels, "preuve + autorisé : A, puis les rappels à 10 min, 1 h, 4 h et 24 h")
+for (id, h) in [("zy-r15", 10.0 * 60), ("zy-r1h", 3600), ("zy-r4h", 4 * 3600), ("zy-r24h", 24 * 3600)] {
     check(abs((ok.post.first(where: { $0.id == id })?.after ?? 0) - (h - 2)) < 0.01, "\(id) à la bonne heure après la demande")
 }
 check(ok.cancel.contains("zy-last-day") && ok.cancel.contains("zy-likely"), "les anciennes « expire bientôt » et « sûrement prêt » sont retirées")
@@ -346,7 +346,7 @@ check(refuse.post.isEmpty, "notifications refusées : rien de programmé")
 check(NoticePlan.sync(requestedAt: demande, now: s(2), auth: .notDetermined, ready: false, askedShown: false, readyShown: false).post.isEmpty,
       "« Plus tard » : rien tant que l'autorisation n'est pas donnée")
 let tard = NoticePlan.sync(requestedAt: demande, now: s(45 * 60), auth: .authorized, ready: false, askedShown: false, readyShown: false)
-check(ids(tard) == ["zy-asked", "zy-r1h", "zy-r4h", "zy-r24h"], "autorisation donnée 45 min après : A une fois, 15 min dépassé sauté, les autres gardés")
+check(ids(tard) == ["zy-asked", "zy-r1h", "zy-r4h", "zy-r24h"], "autorisation donnée 45 min après : A une fois, 10 min dépassé sauté, les autres gardés")
 let tardPret = NoticePlan.sync(requestedAt: demande, now: s(45 * 60), auth: .authorized, ready: true, askedShown: false, readyShown: false)
 check(ids(tardPret) == ["zy-ready"], "autorisation donnée après le fichier vu prêt : C tout de suite, pas de « C'est demandé » inutile")
 check(rappels.allSatisfy { !NoticePlan.showsInForeground($0) }, "app ouverte : les rappels ne s'affichent pas (Zieuton vérifie déjà)")
@@ -902,6 +902,25 @@ let lu26 = "en attente vos informations sont en préparation pour l'exportation.
 check(p44.verdict([lu27], tapped: true, now: n44, calendar: cal) == .confirmed, "44. carte du 30/11 lue avec sa date : demande confirmée")
 check(p44.verdict([lu26], tapped: true, now: n44, calendar: cal) == .toCheck, "44. ligne coupée sans date (lecture du build 26) : à vérifier")
 check(ReadyProof.expiry("expire le 03/12/2026 · moins de 1 mo · vifrnt (instagram)", calendar: cal) != nil, "44. carte prête du 30/11 : date d'expiration lue")
+
+// 45. FOU-145 (iPhone, 3 déc., vidéo 13 h 26) : fichier prêt « Expire le 07/12 », deux anciens « Expire le 04/12 ».
+// Télécharger touché sur la carte du 07/12 : c'est le fichier de la demande, l'import ne pose pas la question.
+let exp45 = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 12))!
+let rows45 = ["expire le 07/12/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json expire le 07/12/2026 · moins de 1 mo télécharger annuler",
+              "expire le 04/12/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json expire le 04/12/2026 · moins de 1 mo télécharger annuler",
+              "expire le 04/12/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json expire le 04/12/2026 · moins de 1 mo télécharger annuler"]
+check(DownloadProof.fromRequest(ready: true, expected: exp45, tappedLine: "expire le 07/12/2026 · moins de 1 mo", readyRows: rows45, calendar: cal),
+      "45. Télécharger touché sur la ligne désignée (07/12) : fichier de la demande")
+check(!DownloadProof.fromRequest(ready: true, expected: exp45, tappedLine: "expire le 04/12/2026 · moins de 1 mo", readyRows: rows45, calendar: cal),
+      "45. Télécharger touché sur un ancien fichier (04/12) : pas prouvé, la question reste")
+check(!DownloadProof.fromRequest(ready: true, expected: exp45, tappedLine: "", readyRows: rows45, calendar: cal),
+      "45. carte touchée inconnue : pas prouvé")
+check(!DownloadProof.fromRequest(ready: false, expected: exp45, tappedLine: "expire le 07/12/2026", readyRows: rows45, calendar: cal),
+      "45. liste pas encore « prête » : pas prouvé")
+check(!DownloadProof.fromRequest(ready: true, expected: nil, tappedLine: "expire le 07/12/2026", readyRows: rows45, calendar: cal),
+      "45. date du fichier de la demande inconnue : pas prouvé")
+check(!DownloadProof.fromRequest(ready: true, expected: exp45, tappedLine: "expire le 07/12/2026", readyRows: rows45 + [rows45[0]], calendar: cal),
+      "45. deux cartes prêtes « Expire le 07/12 » : on ne sait pas laquelle, pas prouvé")
 
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)

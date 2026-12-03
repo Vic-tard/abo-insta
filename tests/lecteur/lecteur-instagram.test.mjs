@@ -480,3 +480,70 @@ test("FOU-142 : une vraie commande qui contient un lien d'aide reste un bouton ;
   // Toucher le lien : son propre libellé, rien de la ligne.
   assert.equal(taps[1], "En savoir plus");
 });
+
+// ---------- Build 31 : écrans vus sur vrai iPhone le 3 déc. (build 30) ----------
+test("FOU-137 : fenêtre « Avertir » qui propose l'adresse déjà connue (un rond, pas de case) : reconnue, adresse jamais lue", async () => {
+  const s = await stateOf("avertir-choix-email.html");
+  assert.equal(s.screen, "notify");
+  assert.equal(s.notify, "", "la fenêtre n'est pas la ligne « Avertir » du résumé");
+  assert.equal(s.login, false);
+  assert.ok(!JSON.stringify(s).includes("exemple.fr"), "l'adresse ne part jamais vers la coque");
+});
+
+test("FOU-144 : code WhatsApp dont la case n'a ni nom ni aide : reconnu, et pas d'écran de l'export à côté", async () => {
+  const s = await stateOf("code-whatsapp-sans-nom.html");
+  assert.equal(s.code, "whatsapp");
+  assert.equal(s.login, false);
+  assert.equal(s.screen, "");
+  assert.equal(s.captcha, "");
+});
+
+test("FOU-144 : captcha « Je ne suis pas un robot » reconnu (cadre de Google ou phrases), sans rien toucher", async () => {
+  const s = await stateOf("captcha.html");
+  assert.equal(s.captcha, "robot");
+  assert.equal(s.code, "");
+  assert.equal(s.login, false);
+  assert.equal(s.screen, "");
+  const w = await stateOf("captcha-redirection.html");
+  assert.equal(w.captcha, "wait");
+});
+
+test("FOU-144 : ni captcha ni code inventés sur les écrans normaux (connexion, Avertir, liste, cases)", async () => {
+  for (const name of ["mot-de-passe-faux.html", "avertir-email.html", "avertir-choix-email.html", "liste-30nov.html", "cases-liste.html", "resume-bon.html"]) {
+    const s = await stateOf(name);
+    assert.equal(s.captcha, "", name);
+    if (name !== "mot-de-passe-faux.html") assert.equal(s.code, "", name);
+  }
+});
+
+test("FOU-145 : « Télécharger » touché : la date de SA carte part avec la touche (et seulement elle)", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    window.__sent = [];
+    const h = (n) => ({ postMessage: (b) => window.__sent.push({ n, b }) });
+    window.webkit = { messageHandlers: { zyeutoState: h("state"), zyeutoTap: h("tap"), zyeutoRing: h("ring") } };
+  });
+  await page.goto("file://" + root + "tests/lecteur/pages/liste-03dec-trois-prets.html");
+  await page.evaluate(READER);
+  await page.click("#dl1");
+  await page.click("#dl2");
+  const taps = await page.evaluate(() => window.__sent.filter((x) => x.n === "tap").map((x) => x.b));
+  await page.close();
+  assert.deepEqual(taps, ["Télécharger", "\u0001dl:expire le 07/12/2026 · moins de 1 mo", "Télécharger", "\u0001dl:expire le 04/12/2026 · moins de 1 mo"]);
+});
+
+test("FOU-137 : toucher l'adresse dans « Avertir » n'envoie que « @ » (le bandeau ne gronde pas, l'adresse ne sort pas)", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    window.__sent = [];
+    const h = (n) => ({ postMessage: (b) => window.__sent.push({ n, b }) });
+    window.webkit = { messageHandlers: { zyeutoState: h("state"), zyeutoTap: h("tap"), zyeutoRing: h("ring") } };
+  });
+  await page.goto("file://" + root + "tests/lecteur/pages/avertir-choix-email.html");
+  await page.evaluate(READER);
+  await page.click("#adr span");
+  const taps = await page.evaluate(() => window.__sent.filter((x) => x.n === "tap").map((x) => x.b));
+  await page.close();
+  assert.ok(taps.length >= 1);
+  assert.ok(taps.every((t) => t === "@"), JSON.stringify(taps));
+});

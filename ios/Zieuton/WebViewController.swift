@@ -26,7 +26,7 @@ final class WebViewController: UIViewController {
     private var pageReady = false
     private var sending = false
     /// Fichiers reçus, gardés jusqu'à ce que la page confirme les avoir reçus.
-    private var pending: [(name: String, data: Data)] = []
+    private var pending: [(name: String, data: Data, fromRequest: Bool)] = []
     private var downloads: [ObjectIdentifier: URL] = [:]
     private let splash = UIView()
     /// La page a été chargée et on attend (au plus 2 s) que son animation d'ouverture s'affiche.
@@ -485,12 +485,14 @@ final class WebViewController: UIViewController {
 
     // MARK: Fichier partagé
 
-    func receive(fileAt url: URL) {
+    /// fromRequest (FOU-145) : fichier téléchargé dans Zieuton sur la ligne de la demande (DownloadProof). La page l'importe alors
+    /// sans demander « Est-ce bien le fichier de ta demande ? ». Un fichier partagé depuis une autre app : toujours false.
+    func receive(fileAt url: URL, fromRequest: Bool = false) {
         guard url.isFileURL else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else { return }
-        pending.append((url.lastPathComponent, data))
+        pending.append((url.lastPathComponent, data, fromRequest))
         // La copie déposée dans « Inbox » ne sert plus.
         if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
         flush()
@@ -500,7 +502,9 @@ final class WebViewController: UIViewController {
         guard pageReady, !sending, let file = pending.first else { return }
         sending = true
         let name = jsString(file.name)
-        var calls = ["window.zyeutoFile.begin(\(name), \(file.data.count))"]
+        // FOU-145 : une page plus ancienne ignore le 3e argument (elle pose la question, comme avant).
+        let origin = file.fromRequest ? "{ from: 'request' }" : "null"
+        var calls = ["window.zyeutoFile.begin(\(name), \(file.data.count), \(origin))"]
         var offset = 0
         while offset < file.data.count {
             let end = min(offset + Self.chunkSize, file.data.count)
@@ -701,7 +705,7 @@ extension WebViewController: WKScriptMessageHandler {
                 guard let self else { return }
                 guard let data else { return self.sendICloud("{\"action\":\"restoreFail\"}") }
                 // Même chemin qu'une sauvegarde partagée : la page vérifie le sceau puis reprend tout.
-                self.pending.append((ICloudBackup.fileName, data))
+                self.pending.append((ICloudBackup.fileName, data, false))
                 self.flush()
             }
         default:
@@ -769,7 +773,7 @@ extension WebViewController: WKScriptMessageHandler {
             self?.webView.evaluateJavaScript("window.zyeutoMeta && window.zyeutoMeta('unsure', { today: \(today) }); true")
             ExportWatcher.shared.leftUnsure(acct: acct)
         }
-        meta.onFile = { [weak self] url in self?.receive(fileAt: url) }
+        meta.onFile = { [weak self] url, fromRequest in self?.receive(fileAt: url, fromRequest: fromRequest) }
         meta.modalPresentationStyle = .fullScreen
         present(meta, animated: true)
     }
@@ -951,7 +955,8 @@ final class MetaViewController: UIViewController {
     var onRequested: ((Bool, Bool) -> Void)?
     /// Instagram fermé avec une demande possible mais pas prouvée (true : une ligne « En attente » d'aujourd'hui était visible).
     var onLeftUnsure: ((Bool) -> Void)?
-    var onFile: ((URL) -> Void)?
+    /// Le fichier téléchargé, et s'il vient de la ligne de la demande (FOU-145, DownloadProof).
+    var onFile: ((URL, Bool) -> Void)?
 
     private let url: URL
     private let requesting: Bool
@@ -965,6 +970,15 @@ final class MetaViewController: UIViewController {
     private var codeShown = ""
     private var seenCode = Date.distantPast
     private var codeKind = ""
+    /// FOU-144 : captcha d'Instagram (« robot ») ou page « Nous allons maintenant vous rediriger » juste après (« wait »).
+    private var captchaShown = ""
+    private var seenCaptcha = Date.distantPast
+    private var captchaKind = ""
+    /// FOU-145 : ligne datée de la carte dont « Télécharger » vient d'être touché, et l'heure de la touche.
+    private var dlLine = ""
+    private var dlLineAt = Date.distantPast
+    /// FOU-145 : le téléchargement en cours vient de la ligne de la demande (DownloadProof).
+    private var dlFromRequest = false
     /// Écran d'Instagram vu en dernier, depuis quand, et la dernière fois qu'un cadre l'a signalé.
     private var screenKey = ""
     private var screenSince = Date.distantPast
@@ -1187,8 +1201,19 @@ final class MetaViewController: UIViewController {
                 if (pt && pt.length <= 200) t = pt;
               }
             }
+            // FOU-137 : une adresse e-mail touchée (fenêtre « Avertir ») : seul « @ » part, jamais l'adresse elle-même.
+            if (t.indexOf('@') >= 0) t = '@';
             // Touche hors d'un bouton (texte, fond) : marquée « ~ », elle ne déclenche jamais d'alerte.
             if (t) window.webkit.messageHandlers.zyeutoTap.postMessage((el ? '' : '~') + t.slice(0, 300));
+            // FOU-145 (iPhone, 3 déc.) : « Télécharger » touché : on dit aussi la ligne datée de SA carte (« expire le 07/12/2026 »),
+            // pour que Zieuton sache si c'est le fichier de la ligne qu'il a désignée. Seulement si la carte n'a qu'une ligne datée.
+            if (el && /^(télécharger|download)$/.test(low(el))) {
+              for (var c = el.parentElement, k2 = 0; c && c !== document.body && k2 < 8; c = c.parentElement, k2++) {
+                if (!datedLine(c)) continue;
+                if (dateLines(c).length === 1) window.webkit.messageHandlers.zyeutoTap.postMessage('\u0001dl:' + datedLine(c));
+                break;
+              }
+            }
           }, true);
           var START = __START__, CREATE = __CREATE__;
           var vis = function (el) {
@@ -1297,9 +1322,23 @@ final class MetaViewController: UIViewController {
           };
           // FOU-137 (simulateur, 30 nov.) : la ligne « Avertir » du résumé. Sans adresse e-mail (« Veuillez choisir un mode de livraison »),
           // Instagram grise « Commencer l'exportation ». Réponse : 'missing', 'ok', ou '' (ligne pas visible). L'adresse n'est jamais lue.
+          // FOU-137 (iPhone, 3 déc., vidéo 13 h 13, 2:32) : quand le compte a déjà une adresse, la fenêtre « Avertir » n'a pas de case
+          // à remplir : elle propose l'adresse comme un choix (un rond coché). On la reconnaît à ce choix (un « @ » dans sa ligne)
+          // ou à sa phrase d'explication. L'adresse elle-même n'est jamais lue ni envoyée.
+          var notifyChoice = function () {
+            var radios = document.querySelectorAll('input[type=radio],[role=radio]');
+            for (var i = 0; i < radios.length; i++) {
+              var row = radios[i].closest('label,[role=radio],li,[role=row],[role=button]') || radios[i].parentElement;
+              for (var up = 0; up < 4 && row && low(row).indexOf('@') < 0 && row.parentElement; up++) row = row.parentElement;
+              if (row && low(row).indexOf('@') >= 0 && low(row).length <= 120 && vis(radios[i].parentElement || radios[i])) return true;
+            }
+            return seeText(/seront envoyées à cette adresse|will be sent to this email/);
+          };
+          var notifyWindow = function () { return emailField() || notifyChoice(); };
           var notifyState = function () {
-            // Dans la fenêtre « Avertir » elle-même (case à remplir), rien à conclure : le texte d'explication n'est pas la ligne du résumé.
-            if (emailField()) return '';
+            // Dans la fenêtre « Avertir » elle-même (case à remplir ou adresse à choisir), rien à conclure : le texte d'explication
+            // n'est pas la ligne du résumé.
+            if (notifyWindow()) return '';
             var t = rowVal(['avertir', 'notify']);
             if (t === null) return '';
             return /veuillez choisir|choisir un mode|ajoutez une adresse|choose a delivery|select a delivery|add an email/.test(t) ? 'missing' : 'ok';
@@ -1312,13 +1351,15 @@ final class MetaViewController: UIViewController {
               if (!(el.checked === true || el.getAttribute('aria-checked') === 'true')) continue;
               var row = el.closest('label,[role=radio],li,[role=row]') || el.parentElement;
               for (var up = 0; up < 4 && row && !low(row) && row.parentElement; up++) row = row.parentElement;
+              // FOU-137 : le choix d'une adresse e-mail (fenêtre « Avertir ») n'est jamais lu ni envoyé.
+              if (row && low(row).indexOf('@') >= 0) return '';
               if (row && row.getClientRects().length) return low(row).split('\n')[0].slice(0, 60);
             }
             return '';
           };
           var screen = function () {
             // FOU-137 : fenêtre « Avertir » d'Instagram (une case pour l'adresse e-mail, pas de lignes du résumé).
-            if (seeAny(['avertir', 'notify']) && emailField() && rowVal(['période', 'date range']) === null) return 'notify';
+            if (seeAny(['avertir', 'notify']) && rowVal(['période', 'date range']) === null && notifyWindow()) return 'notify';
             // Résumé « Confirmer votre exportation » : reconnu par son titre aussi (le bouton « Commencer » est souvent plus bas, hors de l'écran).
             // … ou par ses lignes « Période » et « Format » visibles avec leur valeur (le titre n'est pas toujours affiché).
             if (has(START) || seeAny(['confirmer votre exportation', 'confirm your export'])
@@ -1543,6 +1584,19 @@ final class MetaViewController: UIViewController {
           var NOUSER = /n'appartient à aucun compte|ne correspond à aucun compte|aucun compte (ne correspond|trouvé)|doesn't belong to an account|does not belong to an account|can't find an account|couldn't find an account|no account found/;
           var BADCODE = /code (de sécurité |de confirmation )?(est |que vous avez saisi est )?(incorrect|invalide|n'est pas valide|a expiré|expiré)|(this|that|the) code (is |was |has )?(incorrect|invalid|not valid|expired)|code (isn't|is not) (valid|right)|invalid (security |confirmation )?code|code expired/;
           var APPROVE = /consultez (vos )?notifications sur un autre appareil|vérifiez (vos )?notifications sur un autre appareil|approuvez (cette connexion|la connexion) (depuis|sur) un autre appareil|check (your )?notifications on another device|approve (this login|the login) (from|on) another device|waiting for approval|en attente d'approbation/;
+          // FOU-144 : phrases qui demandent un code de sécurité (titre ou consigne de l'écran).
+          var CODEASK = /consulter vos messages whatsapp|consultez vos messages whatsapp|entrez le code|saisissez le code|entrer le code|saisir le code|code que nous avons envoyé|check your whatsapp messages|enter the code|code we sent|enter (the |your )?(security|confirmation|login) code/;
+          // FOU-144 (iPhone, 3 déc., 0:46) : Instagram demande de cocher « Je ne suis pas un robot » (reCAPTCHA, dans un cadre de Google).
+          // On le reconnaît au cadre du captcha ou à ses phrases. C'est l'utilisateur qui coche : rien n'est touché.
+          var ROBOT = /je ne suis pas un robot|i'm not a robot|i am not a robot|lutter contre les conduites abusives|help us (fight|combat) abuse|confirmez que vous êtes (un )?humain|confirm (that )?you're (a )?human/;
+          var captchaFrame = function () {
+            return Array.prototype.some.call(document.querySelectorAll('iframe'), function (f) {
+              var s = ((f.getAttribute('src') || '') + ' ' + (f.getAttribute('title') || '')).toLowerCase();
+              return /recaptcha|hcaptcha|captcha|arkoselabs|funcaptcha/.test(s) && lit(f);
+            });
+          };
+          // Juste après le captcha : « Nous allons maintenant vous rediriger… Veuillez patienter. »
+          var REDIRECT = /nous allons maintenant vous rediriger|we('re| are) (now )?redirecting you/;
           // Explications d'Instagram (« Si le code a expiré… », « If you forgot your password… ») : jamais prises pour une erreur.
           var HINT = /(^|[\s(])(si|if|when|lorsque|quand) [^.!?\n]*/g;
           // Vraiment lisible : pas transparent, pas réduit à un point (texte réservé aux lecteurs d'écran).
@@ -1595,6 +1649,9 @@ final class MetaViewController: UIViewController {
             var nouser = login && !badpw && seeText(NOUSER);
             // Code de sécurité : on regarde seulement s'il y a une case pour un code, et si la page parle de WhatsApp, SMS ou e-mail.
             var codeIn = Array.prototype.some.call(document.querySelectorAll('input[autocomplete="one-time-code"],input[name*="code" i],input[aria-label*="code" i],input[placeholder*="code" i]'), vis);
+            // FOU-144 (iPhone, 3 déc., vidéo 13 h 13, 1:00) : la case du code WhatsApp n'a ni nom ni aide en attribut (son libellé « Code »
+            // est posé par-dessus, comme pour l'e-mail). Une case de texte visible ET une phrase claire qui demande le code suffisent.
+            if (!codeIn && !login && emailField() && seeText(CODEASK)) codeIn = true;
             var code = '';
             // FOU-121 P2 : code refusé ou expiré (C6), seulement quand une case pour le code est là.
             var codebad = codeIn && !login && seeText(BADCODE);
@@ -1606,6 +1663,8 @@ final class MetaViewController: UIViewController {
             }
             // FOU-121 P2 (C7) : validation sur un autre appareil, sans case à remplir. Phrase claire et visible seulement.
             if (!code && !login && seeText(APPROVE)) code = 'approve';
+            // FOU-144 : captcha « Je ne suis pas un robot », puis la page « Nous allons maintenant vous rediriger ».
+            var captcha = login || code ? '' : (captchaFrame() || seeText(ROBOT)) ? 'robot' : seeText(REDIRECT) ? 'wait' : '';
             // Export encore « En attente » chez Instagram (FOU-115) : vu sur la page d'accueil de l'export.
             var pending = !login && !code && /en attente|en préparation|pending|in progress|preparing/.test((document.body.innerText || '').toLowerCase());
             // Fenêtre des cookies d'Instagram (FOU-121) : reconnue à ses deux boutons.
@@ -1613,7 +1672,7 @@ final class MetaViewController: UIViewController {
             var create = has(CREATE);
             // La liste des exports est lue sur l'accueil, ou dans la fenêtre qui la montre par-dessus (17 nov.).
             var list = create || listShown();
-            window.webkit.messageHandlers.zyeutoState.postMessage({ locked: locked(), rows: list ? pendingRows() : null, ready: list ? readyRows() : null, cookies: cookies, login: login, badpw: badpw, nouser: nouser, codebad: codebad, code: code, pending: pending, screen: login || code ? '' : screen(), flow: inFlow(), pick: login || code ? null : pickState(), info: login || code ? '' : summaryInfo(), notify: login || code ? '' : notifyState(), choice: login || code ? '' : choice(), start: has(START), create: create, dl: __DL__ });
+            window.webkit.messageHandlers.zyeutoState.postMessage({ locked: locked(), rows: list ? pendingRows() : null, ready: list ? readyRows() : null, cookies: cookies, captcha: captcha, login: login, badpw: badpw, nouser: nouser, codebad: codebad, code: code, pending: pending, screen: login || code || captcha ? '' : screen(), flow: inFlow(), pick: login || code ? null : pickState(), info: login || code ? '' : summaryInfo(), notify: login || code ? '' : notifyState(), choice: login || code ? '' : choice(), start: has(START), create: create, dl: __DL__ });
           }, 700);
         })();
         """#
@@ -2168,6 +2227,12 @@ final class MetaViewController: UIViewController {
         let all = UIStackView(arrangedSubviews: [top, head, lower])
         all.axis = .vertical
         all.spacing = 10
+        // FOU-143 (simulateur, 30 nov.) : sur le résumé, le bouton redessiné « Commencer l'exportation » mordait sur le bas des
+        // pastilles ‹ › du titre. Le titre garde toute la hauteur des pastilles, un peu plus d'air avant le bouton, et les
+        // pastilles restent au premier plan.
+        head.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+        all.setCustomSpacing(14, after: head)
+        all.bringSubviewToFront(head)
         all.translatesAutoresizingMaskIntoConstraints = false
         banner.addSubview(all)
         NSLayoutConstraint.activate([
@@ -2378,6 +2443,14 @@ final class MetaViewController: UIViewController {
             return Step(verb: "Oups :", target: "la page s'est fermée",
                         tip: "Touche ce bandeau pour la rouvrir. Rien n'est envoyé à ta place.")
         }
+        // FOU-144 (iPhone, 3 déc.) : captcha d'Instagram. C'est l'utilisateur qui coche ; Zieuton ne touche à rien.
+        if captchaShown == "robot" {
+            return Step(verb: "Instagram vérifie que tu n'es pas un robot :", target: "coche la case, puis suis ses consignes",
+                        tip: "C'est Instagram qui demande, pas Zieuton. Je reprends dès que c'est fait.")
+        }
+        if captchaShown == "wait" {
+            return Step(verb: "Un instant,", target: "Instagram te redirige…", tip: "Ne touche à rien : ça repart tout seul.")
+        }
         if let bad = badSettings, guarding, !guardReady {
             return Step(verb: "Demande enregistrée, mais", target: bad.title,
                         tip: bad.text + " Pour la refaire avec le bon réglage, touche ce bandeau.")
@@ -2542,8 +2615,8 @@ final class MetaViewController: UIViewController {
 
     private func showStep(animated: Bool = true) {
         let step = currentStep
-        let normal = pageKnown && codeShown.isEmpty && !(loginShown || downloading || sentAt != nil)
-        let phase = BannerPhases.current(login: loginShown, code: !codeShown.isEmpty, finalStep: steps[index].final,
+        let normal = pageKnown && codeShown.isEmpty && captchaShown.isEmpty && !(loginShown || downloading || sentAt != nil)
+        let phase = BannerPhases.current(login: loginShown || !captchaShown.isEmpty, code: !codeShown.isEmpty, finalStep: steps[index].final,
                                          requested: sentAt != nil || toCheck, file: !requesting || guarding || finished || downloading)
         let reduced = keyboardUp && step.tone == .consigne
         let home = LeaveHint.showsButton(guarding: guarding, ready: guardReady, badSettings: badSettings != nil,
@@ -2656,6 +2729,8 @@ final class MetaViewController: UIViewController {
     /// (ou l'une des deux suivantes, si on a été plus vite que le bandeau). Sinon, si ce n'est pas
     /// une touche normale de l'étape, le bandeau prévient tout de suite : « Oups, pas le bon bouton ! ».
     private func tapped(_ text: String) {
+        // FOU-145 : ligne datée de la carte dont « Télécharger » vient d'être touché (envoyée en plus de la touche elle-même).
+        if text.hasPrefix("\u{1}dl:") { dlLine = String(text.dropFirst(4)); dlLineAt = Date(); return }
         guard !finished, !downloading else { return }
         let loose = text.hasPrefix("~")
         let t = Self.norm(loose ? String(text.dropFirst()) : text)
@@ -2699,7 +2774,7 @@ final class MetaViewController: UIViewController {
         }
         let last = min(steps.count - 1, index + 2)
         guard index <= last else { return }
-        let checking = guarded && pageKnown && !loginShown && codeShown.isEmpty && !lostShown && sentAt == nil
+        let checking = guarded && pageKnown && !loginShown && codeShown.isEmpty && captchaShown.isEmpty && !lostShown && sentAt == nil
         for i in index...last {
             let step = steps[i]
             guard hit(step.wait) else { continue }
@@ -2767,6 +2842,8 @@ final class MetaViewController: UIViewController {
         }
         // Cases à cocher libres, ou grand bloc de texte (une zone vide de la page) : rien à dire.
         if loose || steps[index].free || t.count > 120 { return }
+        // FOU-137 (iPhone, 3 déc.) : une adresse e-mail touchée (choix de la fenêtre « Avertir ») n'est jamais un mauvais bouton.
+        if t.contains("@") { if warning != nil { warning = nil; showStep() }; return }
         // Vidéo du 18 nov. : sur la liste des exports, on regarde, on change d'onglet, on fait défiler : jamais « mauvais bouton ».
         if ExportProof.listIsCalm(screen: screenKey, rowsShown: Date().timeIntervalSince(seenRows) < 1.6) { return }
         warn("Oups, pas le bon bouton !", Self.backHint)
@@ -2804,6 +2881,8 @@ final class MetaViewController: UIViewController {
             if wrong != badCode { badCode = wrong; showStep() }
         }
         if state["cookies"] as? Bool == true { seenCookies = now }
+        // FOU-144 : le captcha est souvent dans un cadre de Google : n'importe quel cadre compte.
+        if let c = state["captcha"] as? String, !c.isEmpty { seenCaptcha = now; captchaKind = c }
         // Compte verrouillé : seulement le cadre principal, et seulement une phrase claire (voir le script).
         if mainFrame, let lock = state["locked"] as? String, !lock.isEmpty { seenLocked = now; lockKind = lock }
         // Lignes « En attente » de l'accueil de l'export : avant la demande, elles servent de référence.
@@ -2902,14 +2981,17 @@ final class MetaViewController: UIViewController {
         if login != loginShown { loginShown = login; showStep() }
         let code = now.timeIntervalSince(seenCode) < 1.6 ? codeKind : ""
         if code != codeShown { codeShown = code; if BannerPhases.clearsWarning(.codeChanged) { warning = nil }; showStep() }
+        let captcha = now.timeIntervalSince(seenCaptcha) < 1.6 ? captchaKind : ""
+        if captcha != captchaShown { captchaShown = captcha; if BannerPhases.clearsWarning(.codeChanged) { warning = nil }; showStep() }
         let cookies = now.timeIntervalSince(seenCookies) < 1.6
         if cookies != cookiesShown { cookiesShown = cookies; showStep() }
         let side = now.timeIntervalSince(seenScreen) < 1.6 && ["notify", "terms"].contains(screenKey) ? screenKey : ""
         if side != sideScreen { sideScreen = side; showStep() }
         // Connexion finie (mot de passe, puis code s'il y en a un) : Zieuton prévient de l'alerte d'Instagram avant qu'elle arrive.
         if login { sawLogin = true }
-        if sawLogin, !loginAlertShown, !login, code.isEmpty, !webView.isLoading,
-           now.timeIntervalSince(seenLogin) > 1.5, now.timeIntervalSince(seenCode) > 1.5 {
+        // FOU-144 (iPhone, 3 déc.) : jamais par-dessus le captcha ou la page de redirection (l'alerte cachait la case à cocher).
+        if sawLogin, !loginAlertShown, !login, code.isEmpty, captcha.isEmpty, !webView.isLoading,
+           now.timeIntervalSince(seenLogin) > 1.5, now.timeIntervalSince(seenCode) > 1.5, now.timeIntervalSince(seenCaptcha) > 1.5 {
             loginAlertShown = true
             showLoginAlert()
         }
@@ -2918,7 +3000,7 @@ final class MetaViewController: UIViewController {
         let offPath = !urlNow.isEmpty && !urlNow.contains("/dyi") && !onLoginURL
         if offPath { if offSince == nil { offSince = now } } else { offSince = nil }
         let unknownFor = now.timeIntervalSince(max(seenScreen, seenFlow, lostCheckFrom))
-        let lost = !login && code.isEmpty && sentAt == nil && pageProblem.isEmpty && !webView.isLoading && unknownFor > 2
+        let lost = !login && code.isEmpty && captcha.isEmpty && sentAt == nil && pageProblem.isEmpty && !webView.isLoading && unknownFor > 2
             && ((offSince.map { now.timeIntervalSince($0) > 1.5 } ?? false) || unknownFor > 6)
         // Relecture ChatGPT (P4) : un écran pas reconnu ne retire pas une alerte de mauvais choix. Le bandeau montre la pause
         // par-dessus, et l'alerte revient avec la page ; elle part seulement si l'utilisateur revient sur l'écran de l'étape.
@@ -2952,7 +3034,7 @@ final class MetaViewController: UIViewController {
             if BannerPhases.warningCleared(leftStepScreen: warningLeft, backOnStepScreen: onStep) { warning = nil; showStep() }
         }
         // Écran « code de sécurité » d'Instagram (après « Commencer l'exportation ») : rien n'est parti tant qu'il est là (FOU-115).
-        guard requesting, !login, code.isEmpty else { return }
+        guard requesting, !login, code.isEmpty, captcha.isEmpty else { return }
         let rowsFresh = now.timeIntervalSince(seenRows) < 1.6
         if createVisible { if createSince == nil { createSince = now } } else { createSince = nil }
         // Vidéo du 18 nov. : la liste peut être lue sans que « Créer une exportation » soit visible (fenêtre par-dessus, liste
@@ -3824,6 +3906,24 @@ struct ReadyProof: Equatable {
     }
 }
 
+/// FOU-145 (iPhone, 3 déc., vidéo 13 h 26) : le fichier téléchargé dans Zieuton vient-il de la ligne de la demande ?
+/// Oui seulement si tout concorde : la liste dit « prêt » (ReadyProof), la date « Expire le » du fichier de la demande est connue,
+/// la carte touchée porte cette date, et une seule carte prête porte cette date (sinon on ne sait pas laquelle a été touchée).
+/// Dans ce cas, la page importe sans demander « Est-ce bien le fichier de ta demande ? ». Sinon, rien ne change : elle demande.
+enum DownloadProof {
+    /// Une touche sur « Télécharger » compte si elle date de moins de 15 s quand le téléchargement commence.
+    static let tapValid: TimeInterval = 15
+
+    static func fromRequest(ready: Bool, expected: Date?, tappedLine: String, readyRows: [String], calendar: Calendar = .current) -> Bool {
+        guard ready, let expected, !tappedLine.isEmpty,
+              let tapped = ReadyProof.expiry(tappedLine, calendar: calendar) else { return false }
+        let day = calendar.startOfDay(for: expected)
+        guard calendar.startOfDay(for: tapped) == day else { return false }
+        let same = readyRows.filter { row in ReadyProof.expiry(row, calendar: calendar).map { calendar.startOfDay(for: $0) } == day }
+        return same.count == 1
+    }
+}
+
 /// FOU-126 (tests iPhone du 17 nov.) : ce que dit le bandeau quand on ouvre Instagram pour récupérer le fichier.
 /// Un bouton « Télécharger » visible ne suffit jamais : seul le verdict de ReadyProof (la ligne de la demande) compte.
 enum GetBanner: Equatable {
@@ -3888,10 +3988,13 @@ struct NoticePlan: Equatable {
 
     static let asked = "zy-asked", ready = "zy-ready"
     /// Coque 25 (25 nov., Victor) : rappels à 15 min, 1 h, 4 h et 24 h après la demande, prouvée ou « à vérifier ».
+    /// FOU-146 (Victor, 3 déc.) : le premier rappel passe à 10 min (le 3 déc., le fichier était prêt 5 min après la demande).
+    /// Son identifiant reste « zy-r15 » : un rappel déjà programmé par le build 30 garde son heure et n'est jamais doublé ;
+    /// chaque nouvelle demande a son rappel à 10 min.
     /// Programmés chez iOS dès la demande : ils arrivent même Zieuton fermé.
     static let remind15 = "zy-r15", remind1h = "zy-r1h", remind4h = "zy-r4h", remind24h = "zy-r24h"
     static let reminders: [(id: String, after: TimeInterval)] =
-        [(remind15, 15 * 60), (remind1h, 3600), (remind4h, 4 * 3600), (remind24h, 24 * 3600)]
+        [(remind15, 10 * 60), (remind1h, 3600), (remind4h, 4 * 3600), (remind24h, 24 * 3600)]
     static var reminderIds: [String] { reminders.map { $0.id } }
     /// Notifications des builds 15 et avant (« sûrement prêt », « expire bientôt »…) et rappels 30 min / 24 h des coques 17 à 24 :
     /// toujours retirées.
@@ -4204,6 +4307,12 @@ extension MetaViewController: WKDownloadDelegate {
         let file = dir.appendingPathComponent(suggestedFilename.isEmpty ? "instagram.zip" : suggestedFilename)
         downloads[ObjectIdentifier(download)] = file
         DispatchQueue.main.async {
+            // FOU-145 : décidé au moment où le téléchargement commence, avec la liste lue juste avant.
+            let line = Date().timeIntervalSince(self.dlLineAt) < DownloadProof.tapValid ? self.dlLine : ""
+            self.dlFromRequest = DownloadProof.fromRequest(ready: self.guardReady || self.getVerdict == .ready,
+                                                           expected: ExportWatcher.shared.identifiedExpiry(ready: self.lastReady),
+                                                           tappedLine: line, readyRows: self.lastReady ?? [])
+            ExportWatcher.log("téléchargement : ligne touchée « \(line.isEmpty ? "inconnue" : line) », fichier de la demande : \(self.dlFromRequest)")
             self.downloading = true
             self.downloadSince = Date()
             self.downloadStuckShown = false
@@ -4220,8 +4329,8 @@ extension MetaViewController: WKDownloadDelegate {
         // Relecture ChatGPT (21 nov.) : un téléchargement ne prouve pas que c'est le fichier de la demande (ancien export
         // possible). Le suivi n'est plus effacé ici : la page analyse le fichier et envoie exportEnded seulement s'il est
         // daté après la demande (WatchSync.endAccepted).
-        let deliver = onFile
-        dismiss(animated: true) { deliver?(file) }
+        let deliver = onFile, fromRequest = dlFromRequest
+        dismiss(animated: true) { deliver?(file, fromRequest) }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -4240,7 +4349,7 @@ extension MetaViewController: WKDownloadDelegate {
 // MARK: Notifications de l'export Instagram
 
 /// Suit l'export Instagram après une demande prouvée, ou « à vérifier » depuis la coque 25, et prévient par notification (FOU-126) :
-/// A « C'est demandé ✓ » à la preuve (jamais pour une demande à vérifier), rappels à 15 min, 1 h, 4 h et 24 h (« Vérifie ta demande
+/// A « C'est demandé ✓ » à la preuve (jamais pour une demande à vérifier), rappels à 10 min, 1 h, 4 h et 24 h (« Vérifie ta demande
 /// Instagram » puis, une fois confirmée, « Où en est ton export ? » ; annulés dès que l'attente se termine), C « Ton export est prêt 🎉 »
 /// seulement quand Zieuton voit la ligne de la demande prête (ReadyProof).
 ///
