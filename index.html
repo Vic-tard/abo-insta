@@ -34,8 +34,6 @@ if (!window.ZYEUTO_APP) {
 </script>
 <style>
   html.web-off body > *:not(#web-off) { display: none !important; }
-  .plus-plan.mine { opacity: .45; }
-  .plus-plan.mine::after { content: "Ta formule"; display: block; font-size: 11px; margin-top: 4px; }
   #icloud-offer { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 12, 14, .45); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
   #icloud-offer .ico-card { width: 100%; max-width: 420px; box-sizing: border-box; background: var(--surface, #fff); color: var(--ink, #2e2328); border-radius: 24px; padding: 24px 20px 16px; text-align: center; font-family: var(--round, -apple-system, sans-serif); }
   #icloud-offer .ico-ic svg { width: 44px; height: 44px; fill: none; stroke: var(--rose-ink, #8e4552); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -955,87 +953,125 @@ if (!window.ZYEUTO_APP) {
   @keyframes goldTwinkle { 0%, 100% { opacity: .25; transform: scale(.7) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(20deg); } }
 
   /* Petite carte (bienvenue, accueil) */
-  .plus-mini { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 12px 14px 12px 12px; border: 0; border-radius: 20px; background: var(--night); color: #f7ecd9; text-align: left; cursor: pointer; font: inherit;
-    box-shadow: 0 0 0 1.5px rgb(244 205 99 / .55), 0 10px 22px rgb(26 18 20 / .28); }
+  .plus-mini { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 10px 14px 10px 10px; border: 0; border-radius: 26px; background: linear-gradient(160deg, #4a1638 0%, #2c0920 60%, #23061e 100%); color: #f7ecd9; text-align: left; cursor: pointer; font: inherit;
+    box-shadow: 0 0 0 1.5px rgb(244 205 99 / .45), 0 12px 24px rgb(69 28 49 / .25); }
   .plus-mini[hidden] { display: none; }
-  .plus-mini-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .plus-mini-txt b { font: 800 15px/1.25 var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .plus-mini-tag { flex: none; }
-  .plus-mini-txt small { font-size: 12.5px; line-height: 1.35; color: rgb(247 236 217 / .72); }
-  .plus-mini-bar { display: block; height: 5px; margin-top: 6px; border-radius: 99px; background: rgb(247 236 217 / .12); overflow: hidden; }
+  /* Aperçu du zieuteur doré, son rebord compris (il reste derrière son mur). */
+  .plus-mini-art { position: relative; flex: none; width: 84px; height: 70px; border-radius: 18px; overflow: hidden; background: #23061e; }
+  .plus-mini-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; }
+  .plus-mini-art.noart img { display: none; }
+  .plus-mini-art.noart::after { content: "✦"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; color: #f8dc7d; }
+  .plus-mini-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .plus-mini-txt b { max-width: 100%; font: 400 16.5px/1.2 var(--bb-t); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+  .plus-mini-tag { flex: none; font-size: 10px !important; padding: 3px 8px !important; }
+  .plus-mini-txt small { font: 700 12.5px/1.3 var(--round); color: rgb(247 236 217 / .72); }
+  .plus-mini-txt small:empty { display: none; }
+  .plus-mini-bar { display: block; align-self: stretch; height: 5px; margin-top: 4px; border-radius: 99px; background: rgb(247 236 217 / .12); overflow: hidden; }
   .plus-mini-bar[hidden] { display: none; }
   .plus-mini-bar i { display: block; height: 100%; border-radius: inherit; background: var(--gold); transition: width .6s ease; }
-  .plus-mini-go { flex: none; font: 800 22px var(--round); opacity: .8; }
+  /* L'action reste un lien doré, pas un bouton plein : le bouton principal de l'accueil reste devant. */
+  .plus-mini-cta { margin-top: 3px; font: 900 13.5px var(--round); background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .plus-mini-cta[hidden] { display: none; }
   .plus-mini.on .plus-mini-txt b { background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-  /* Grande fenêtre Plus */
-  .plus-card { position: relative; background: var(--night) !important; color: #f7ecd9 !important; gap: 10px; padding: 18px 16px 12px !important; max-height: calc(100dvh - 32px); overflow-y: auto;
-    box-shadow: 0 0 0 1.5px rgb(244 205 99 / .6), 0 24px 50px rgb(0 0 0 / .45) !important; }
-  .plus-card::before { content: ""; position: absolute; left: 50%; top: -120px; width: 340px; height: 260px; translate: -50% 0; background: radial-gradient(closest-side, rgb(244 205 99 / .35), transparent); pointer-events: none; }
-  .plus-card > * { position: relative; flex-shrink: 0; }
-  .plus-card > .plus-x { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(255 255 255 / .08); cursor: pointer; z-index: 2; }
-  .plus-x svg { width: 16px; height: 16px; fill: none; stroke: rgb(247 236 217 / .8); stroke-width: 2.4; stroke-linecap: round; }
-  .plus-card h2 { margin: 0 !important; font: 800 26px/1.1 var(--round) !important; background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .plus-card p { color: rgb(247 236 217 / .78) !important; }
-  .plus-card .asked-av { box-shadow: 0 0 0 3px #f4cd63, 0 0 28px rgb(244 205 99 / .55) !important; }
-  .plus-hero { position: relative; display: grid; place-items: center; margin: 2px 0; }
-  .plus-card .asked-av { width: 60px !important; border-radius: 18px; }
-  .plus-sparkle { position: absolute; font-size: 16px; color: #f8dc7d; pointer-events: none; }
-  .plus-sparkle.a { left: -22px; top: 8px; } .plus-sparkle.b { right: -20px; top: 30px; font-size: 12px; } .plus-sparkle.c { right: -6px; bottom: -6px; font-size: 10px; }
-  .plus-why { font-size: 14.5px !important; padding: 0 6px; }
-  .plus-rules { list-style: none; margin: 0; padding: 10px 14px; width: 100%; display: grid; gap: 4px; text-align: left; border-radius: 16px; background: rgb(255 255 255 / .05); border: 1px solid rgb(244 205 99 / .18); }
-  .plus-rules li { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: baseline; font: 600 14px/1.3 var(--round); color: #f7ecd9; }
-  .plus-rules li.off { color: rgb(247 236 217 / .4); text-decoration: line-through; }
-  .plus-rules li.gold b, .plus-rules li.gold span { background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .plus-perks { list-style: none; margin: 0; padding: 0 2px; text-align: left; display: grid; gap: 8px; width: 100%; }
-  .plus-perks li { display: flex; gap: 12px; align-items: center; font: 600 15px/1.3 var(--round); color: #f7ecd9; }
-  .plus-perks li i { font-style: normal; flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: var(--gold-ink); font-size: 13px; font-weight: 800; box-shadow: 0 2px 8px rgb(244 205 99 / .3); }
-  .plus-plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 8px; }
-  .plus-plan { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; border: 1.5px solid rgb(247 236 217 / .14); border-radius: 16px; background: rgb(255 255 255 / .05); padding: 16px 6px 12px; color: #f7ecd9; cursor: pointer; text-align: center; transition: border-color .15s, background .15s, transform .12s; }
-  .plus-plan:active { transform: scale(.97); }
-  .plus-plan b { font: 700 14px var(--round); }
-  .plus-plan small { color: rgb(247 236 217 / .6); font-size: 11.5px; line-height: 1.25; }
-  .plus-plan .pr { font: 800 19px var(--round); white-space: nowrap; }
-  .plus-plan .badge { position: absolute; top: -9px; left: 50%; translate: -50% 0; background: var(--gold); color: var(--gold-ink); border-radius: 999px; padding: 2px 8px; font: 800 11px/1.3 var(--round); white-space: nowrap; }
-  .plus-plan[aria-checked="true"] { border-color: #f4cd63; background: rgb(244 205 99 / .12); box-shadow: 0 0 18px rgb(244 205 99 / .18); }
+  /* Grande fenêtre Plus (FOU-128, 3 déc.) : plein écran prune, le zieuteur doré en haut, son rebord fondu dans le fond. */
+  .plus-full { padding: 0 !important; align-items: stretch !important; background: #23061e !important; }
+  .plus-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 520px; margin: 0 auto; min-height: 0; height: 100%; color: #f7ecd9; background: #23061e; }
+  .plus-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .plus-hero { position: relative; display: block; height: clamp(196px, 31vh, 290px); background: linear-gradient(180deg, #23061e 0%, #23061e 62%, #370c27 100%); overflow: hidden; }
+  .plus-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; display: block;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 74%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 74%, transparent 100%); }
+  .plus-hero .plus-av-fb { display: none; }
+  .plus-hero.noart .plus-art { display: none; }
+  .plus-hero.noart .plus-av-fb { display: block; position: absolute; left: 50%; bottom: 18px; translate: -50% 0; width: 104px; border-radius: 30px; box-shadow: 0 0 0 3px #f4cd63, 0 0 34px rgb(244 205 99 / .55); }
+  .plus-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 18px 18px; margin-top: -26px; text-align: center; background: linear-gradient(180deg, transparent 0, #370c27 26px, #2c0920 70%, #23061e 100%); }
+  .plus-body > * { flex-shrink: 0; }
+  .plus-sheet h2 { margin: 0; font: 400 29px/1.08 var(--bb-t); letter-spacing: 0; background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .plus-why { margin: -2px 0 0; font: 700 14px/1.4 var(--round); color: rgb(251 230 238 / .78); padding: 0 4px; }
+  .plus-why:empty { display: none; }
+  .plus-perks { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .plus-perks li { display: flex; gap: 8px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 16px; background: rgb(251 230 238 / .06); border: 1px solid rgb(244 205 99 / .22); font: 800 13.5px/1.2 var(--round); color: #f7ecd9; }
+  .plus-perks li i { font-style: normal; flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: var(--gold-ink); font-size: 13px; font-weight: 900; box-shadow: 0 2px 8px rgb(244 205 99 / .3); }
+  .plus-plans { display: grid; gap: 8px; width: 100%; margin-top: 4px; }
+  .plus-plan { position: relative; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 10px 14px 10px 12px; border: 1.5px solid rgb(247 236 217 / .14); border-radius: 18px; background: rgb(251 230 238 / .06); color: #f7ecd9; cursor: pointer; text-align: left; font: inherit; transition: border-color .15s, background .15s, transform .12s; }
+  .plus-plan:active:not(:disabled) { transform: scale(.98); }
+  .pl-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgb(247 236 217 / .35); display: grid; place-items: center; }
+  .pl-t, .pl-pr { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .pl-pr { align-items: flex-end; text-align: right; }
+  .pl-t b { font: 900 15.5px/1.2 var(--round); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pl-t small, .pl-pr small { font: 700 12px/1.25 var(--round); color: rgb(247 236 217 / .62); }
+  .pl-pr .pr { font: 400 19px/1.1 var(--bb-t); white-space: nowrap; }
+  .plus-plan .badge { background: var(--gold); color: var(--gold-ink); border-radius: 999px; padding: 2px 7px; font: 900 10.5px/1.3 var(--round); white-space: nowrap; }
+  .plus-plan .badge:empty { display: none; }
+  .plus-plan[aria-checked="true"] { border-color: #f4cd63; background: rgb(244 205 99 / .12); box-shadow: 0 0 18px rgb(244 205 99 / .16); }
+  .plus-plan[aria-checked="true"] .pl-dot { border-color: #f4cd63; }
+  .plus-plan[aria-checked="true"] .pl-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
   .plus-plan[aria-checked="true"] .pr { background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .plus-buy { position: relative; overflow: hidden; background: var(--gold) !important; color: var(--gold-ink) !important; margin-top: 2px; font-weight: 800 !important; box-shadow: 0 8px 22px rgb(244 205 99 / .3), inset 0 1px 0 rgb(255 255 255 / .6); }
-  .plus-buy:disabled { opacity: .6; }
-  .plus-msg { font: 600 14px var(--round); color: #ffb4a6 !important; }
-  .plus-links { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: -4px; }
-  .plus-links .asked-stay { padding: 6px 10px; }
-  .plus-card .asked-stay { color: rgb(247 236 217 / .7); }
-  .plus-legal { font-size: 11px !important; line-height: 1.35 !important; padding: 0 4px; color: rgb(247 236 217 / .5) !important; }
+  /* Prix indisponible chez Apple : la ligne le dit et ne se choisit pas. */
+  .plus-plan.off { cursor: default; border-style: dashed; }
+  .plus-plan.off .pr { font: 800 13px/1.2 var(--round); color: #ffb4a6; white-space: normal; }
+  .plus-plan.off .pl-t, .plus-plan.off .pl-dot { opacity: .5; }
+  .plus-plan.wait .pr { opacity: .55; }
+  .plus-plan.mine { opacity: .5; cursor: default; }
+  .plus-plan.mine .pl-t b::after { content: "· ta formule"; font: 700 12px var(--round); color: rgb(247 236 217 / .7); }
+  .plus-msg { margin: 0; font: 700 14px/1.35 var(--round); color: #ffb4a6; }
+  .plus-msg[hidden] { display: none; }
+  .plus-retry { border: 0; background: none; padding: 6px 10px; color: #f8dc7d; font: 800 14px var(--round); text-decoration: underline; cursor: pointer; }
+  .plus-retry[hidden] { display: none; }
+  .plus-legal { margin: 2px 0 0; font: 600 11px/1.4 var(--round); padding: 0 4px; color: rgb(247 236 217 / .55); }
   .plus-legal a { color: inherit; }
+  .plus-foot { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px 18px calc(8px + env(safe-area-inset-bottom, 0px)); background: #23061e; box-shadow: 0 -1px 0 rgb(244 205 99 / .14), 0 -14px 24px rgb(35 6 30 / .9); }
+  .plus-buy { position: relative; overflow: hidden; width: 100%; min-height: 58px; border: 0; border-radius: 22px; cursor: pointer; background: var(--gold); color: var(--gold-ink); font: 400 19px var(--bb-t); box-shadow: 0 8px 22px rgb(244 205 99 / .3), inset 0 1px 0 rgb(255 255 255 / .6); }
+  .plus-buy:active:not(:disabled) { transform: scale(.98); }
+  .plus-buy:disabled { opacity: .55; cursor: default; }
+  .plus-links { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
+  .plus-link { border: 0; background: none; min-height: 40px; padding: 6px 12px; color: rgb(247 236 217 / .75); font: 800 14px var(--round); cursor: pointer; }
+  .plus-link:disabled { opacity: .6; }
+  .plus-sheet > .plus-x { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; width: 38px; height: 38px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(35 6 30 / .55); cursor: pointer; z-index: 3; }
+  .plus-x svg { width: 16px; height: 16px; fill: none; stroke: rgb(247 236 217 / .9); stroke-width: 2.4; stroke-linecap: round; }
+  /* Petit iPhone (hauteur 667 et moins) : tout tient au-dessus du bouton doré, visage et pattes compris. */
+  @media (max-height: 700px) {
+    .plus-hero { height: 188px; }
+    .plus-body { gap: 8px; margin-top: -22px; }
+    .plus-sheet h2 { font-size: 27px; }
+    .plus-why { font-size: 13px; }
+    .plus-perks li { padding: 6px 8px; }
+    .plus-plans { gap: 7px; margin-top: 2px; }
+    .plus-plan { min-height: 54px; padding-top: 7px; padding-bottom: 7px; }
+    .plus-foot { padding-top: 8px; }
+    .plus-buy { min-height: 54px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .plus-full:not([hidden]) .plus-sheet { animation: plusIn .4s cubic-bezier(.2,.9,.3,1); }
+  }
+  @keyframes plusIn { from { transform: translateY(40px); opacity: 0; } }
 
-  /* Écran doré après un achat ou une restauration : toujours noir et or, en clair comme en sombre */
-  .goat { position: fixed; inset: 0; z-index: 65; display: flex; align-items: center; justify-content: center; overflow: hidden; color: #f7ecd9;
-    background: radial-gradient(120% 70% at 50% 30%, #3a2a17 0%, #1a1214 55%, #0b0708 100%);
-    padding: calc(24px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  /* Écran doré après un achat ou une restauration : même direction que les offres, prune et or, en clair comme en sombre */
+  .goat { position: fixed; inset: 0; z-index: 65; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow-x: hidden; overflow-y: auto; color: #f7ecd9;
+    background: radial-gradient(120% 70% at 50% 25%, #4a1638 0%, #2c0920 55%, #23061e 100%);
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(20px + env(safe-area-inset-bottom, 0px)); }
   .goat[hidden] { display: none; }
-  .goat-rays { position: absolute; left: 50%; top: 34%; width: 900px; height: 900px; translate: -50% -50%; pointer-events: none; opacity: .35;
-    background: repeating-conic-gradient(from 0deg, rgb(244 205 99 / .35) 0deg 7deg, transparent 7deg 22deg);
-    -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent 75%); mask-image: radial-gradient(closest-side, #000 20%, transparent 75%); }
-  .goat-in { position: relative; width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
-  .goat-hero { position: relative; display: grid; place-items: center; margin: 44px 0 10px; }
-  .goat-hero::before { content: ""; position: absolute; width: 230px; height: 230px; border-radius: 50%; background: radial-gradient(closest-side, rgb(244 205 99 / .55), transparent); pointer-events: none; }
-  .goat-av { position: relative; width: 132px !important; border-radius: 38px; box-shadow: 0 0 0 4px #f4cd63, 0 0 0 9px rgb(244 205 99 / .22), 0 0 50px rgb(244 205 99 / .6); }
-  .goat-crown { position: absolute; top: -34px; left: 50%; translate: -50% 0; width: 54px; filter: drop-shadow(0 3px 6px rgb(0 0 0 / .4)); }
-  .goat-hero .plus-sparkle { font-size: 22px; }
-  .goat-hero .plus-sparkle.a { left: -34px; top: 18px; } .goat-hero .plus-sparkle.b { right: -32px; top: 50px; font-size: 16px; } .goat-hero .plus-sparkle.c { right: -12px; bottom: -14px; font-size: 13px; }
-  .goat-kick { margin: 0; font: 600 16px/1.3 var(--round); color: rgb(247 236 217 / .8); }
+  .goat-rays { position: absolute; left: 50%; top: 26%; width: 900px; height: 900px; translate: -50% -50%; pointer-events: none; opacity: .3;
+    background: repeating-conic-gradient(from 0deg, rgb(244 205 99 / .32) 0deg 6deg, transparent 6deg 18deg); -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent 70%); mask-image: radial-gradient(closest-side, #000 20%, transparent 70%); }
+  .goat-art { position: relative; flex: none; width: 100%; max-width: 520px; height: clamp(190px, 33vh, 300px); }
+  .goat-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 72%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 72%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%); mask-composite: intersect; }
+  .goat-art .goat-av { display: none; }
+  .goat-art.noart .goat-img { display: none; }
+  .goat-art.noart .goat-av { display: block; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 132px !important; border-radius: 38px; box-shadow: 0 0 0 4px #f4cd63, 0 0 0 9px rgb(244 205 99 / .22), 0 0 50px rgb(244 205 99 / .6); }
+  .goat-in { position: relative; width: 100%; max-width: 380px; margin-top: -18px; padding: 0 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  .goat-kick { margin: 0; font: 800 16px/1.3 var(--round); color: rgb(251 230 238 / .82); }
   .goat-kick[hidden] { display: none; }
-  .goat-t { margin: 0; font: 800 36px/1.08 var(--round); background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; overflow-wrap: anywhere; }
-  .goat-plan { margin: 2px 0 0; padding: 8px 18px; border-radius: 999px; border: 1.5px solid rgb(244 205 99 / .6); background: rgb(244 205 99 / .1); font: 600 18px var(--round); color: #f8dc7d; }
-  .goat-s { margin: 4px 0 0; font: 400 15.5px/1.45 var(--font); color: rgb(247 236 217 / .75); max-width: 300px; }
-  .goat-go { position: relative; overflow: hidden; width: 100%; min-height: 56px; margin-top: 22px; border: 0; border-radius: 18px; cursor: pointer; background: var(--gold); color: var(--gold-ink);
-    font: 600 18px var(--round); box-shadow: 0 10px 26px rgb(244 205 99 / .35), inset 0 1px 0 rgb(255 255 255 / .6); }
+  .goat-t { margin: 0; font: 400 34px/1.08 var(--bb-t); letter-spacing: 0; background: var(--gold); -webkit-background-clip: text; background-clip: text; color: transparent; overflow-wrap: anywhere; }
+  .goat-plan { margin: 2px 0 0; padding: 7px 18px; border-radius: 999px; border: 1.5px solid rgb(244 205 99 / .6); background: rgb(244 205 99 / .1); font: 900 17px var(--round); color: #f8dc7d; }
+  .goat-s { margin: 2px 0 0; font: 700 15px/1.45 var(--round); color: rgb(251 230 238 / .8); max-width: 300px; }
+  .goat-go { position: relative; overflow: hidden; width: 100%; min-height: 58px; margin-top: 16px; border: 0; border-radius: 22px; cursor: pointer; background: var(--gold); color: var(--gold-ink);
+    font: 400 20px var(--bb-t); box-shadow: 0 10px 26px rgb(244 205 99 / .35), inset 0 1px 0 rgb(255 255 255 / .6); }
   .goat-go:active { transform: scale(.98); }
   .goat-go::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .55) 50%, transparent 65%); transform: translateX(-120%); pointer-events: none; }
   @media (prefers-reduced-motion: no-preference) {
-    .goat:not([hidden]) .goat-in { animation: goatIn .6s cubic-bezier(.3,1.4,.5,1); }
+    .goat:not([hidden]) .goat-in, .goat:not([hidden]) .goat-art { animation: goatIn .6s cubic-bezier(.3,1.4,.5,1); }
     .goat:not([hidden]) .goat-rays { animation: goatSpin 40s linear infinite; }
-    .goat:not([hidden]) .goat-av { animation: qzFloat 2.6s ease-in-out infinite; }
     .goat-go::after { animation: goldShine 3.6s ease-in-out infinite 1s; }
   }
   @keyframes goatIn { from { transform: scale(.85); opacity: 0; } }
@@ -3147,17 +3183,6 @@ if (!window.ZYEUTO_APP) {
   html.bbx .zy-item[aria-pressed="true"] { border-color: var(--cat-recent); box-shadow: 0 10px 20px rgb(184 80 122 / .2); }
 
   /* ---------- Zieuton Plus : écrin prune, l'or reste réservé à Plus ---------- */
-  html.bbx .plus-card { border-radius: 32px; }
-  html.bbx .plus-card h2 { font: 400 28px/1.1 var(--bb-t) !important; letter-spacing: 0; }
-  html.bbx .plus-card .asked-av { width: 72px !important; border-radius: 22px; }
-  html.bbx .plus-perks li, html.bbx .plus-rules li { font-weight: 800; }
-  html.bbx .plus-rules { background: rgb(251 230 238 / .07); border-radius: 20px; }
-  html.bbx .plus-plan { border-radius: 20px; background: rgb(251 230 238 / .07); }
-  html.bbx .plus-plan b { font-weight: 900; }
-  html.bbx .plus-plan .pr { font: 400 20px var(--bb-t); }
-  html.bbx .plus-buy { font: 400 20px var(--bb-t) !important; border-radius: 22px !important; min-height: 60px; }
-  html.bbx .plus-mini { border-radius: 26px; box-shadow: 0 0 0 1.5px rgb(244 205 99 / .45), 0 12px 24px rgb(69 28 49 / .25); }
-  html.bbx .plus-mini-txt b { font: 400 17px/1.25 var(--bb-t); letter-spacing: 0; }
   html.bbx .st-plus-hero { border-radius: 28px; }
 
   /* ---------- Réglages : perchoir du zieuteur, cartes crème ---------- */
@@ -3242,12 +3267,6 @@ if (!window.ZYEUTO_APP) {
   html.bbx .zy-ranks li b { font-weight: 900; color: var(--ink); }
   html.bbx .zy-ranks li.on { background: var(--cat-recent); color: #fff; } html.bbx .zy-ranks li.on b { color: #fff; }
   html.bbx .zy-ranks li:last-child:not(.on) { background: #E4DBFB; color: #5B45B0; } html.bbx .zy-ranks li:last-child:not(.on) b { color: #451C31; }
-  /* Écran doré après un achat Plus : écrin prune, l'or reste à Plus */
-  html.bbx .goat { background: radial-gradient(120% 70% at 50% 30%, #6A2F50 0%, #451C31 55%, #2A0F1E 100%); }
-  html.bbx .goat-t { font: 400 38px/1.08 var(--bb-t); letter-spacing: 0; }
-  html.bbx .goat-plan { font-weight: 900; }
-  html.bbx .goat-s { font-weight: 700; color: rgb(251 230 238 / .8); }
-  html.bbx .goat-go { font: 400 21px var(--bb-t); border-radius: 22px; min-height: 60px; }
   /* Petit iPhone (320 à 360 points de large) */
   @media (max-width: 360px) {
     html.bbx .pg-head .pg-title-big { font-size: 27px; }
@@ -3384,9 +3403,8 @@ if (!window.ZYEUTO_APP) {
     <span class="hm-all-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span>
   </button>
   <button class="plus-mini" id="plus-mini" type="button" hidden>
-    <span class="plus-mini-tag">Plus</span>
-    <span class="plus-mini-txt"><b id="plus-mini-t">Gratuit pour commencer</b><small id="plus-mini-s"></small><span class="plus-mini-bar" id="plus-mini-bar" hidden><i></i></span></span>
-    <span class="plus-mini-go" aria-hidden="true">›</span>
+    <span class="plus-mini-art" aria-hidden="true"><img id="plus-mini-art" alt="" decoding="async"></span>
+    <span class="plus-mini-txt"><span class="plus-mini-tag">Plus</span><b id="plus-mini-t">Mises à jour illimitées</b><small id="plus-mini-s"></small><span class="plus-mini-bar" id="plus-mini-bar" hidden><i></i></span><span class="plus-mini-cta" id="plus-mini-cta">Découvrir Plus ›</span></span>
   </button>
 
 
@@ -3845,42 +3863,46 @@ if (!window.ZYEUTO_APP) {
     <button class="asked-go games" id="first-ok" type="button">Découvrir l'app</button>
   </div>
 </div>
-<div class="asked" id="plus" hidden role="dialog" aria-modal="true" aria-labelledby="plus-t">
-  <div class="asked-card plus-card">
+<div class="asked plus-full" id="plus" hidden role="dialog" aria-modal="true" aria-labelledby="plus-t">
+  <div class="plus-sheet">
     <button class="plus-x" id="plus-x" type="button" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    <span class="plus-hero"><span class="zy-av asked-av" id="plus-av" aria-hidden="true"></span><span class="plus-sparkle a">✦</span><span class="plus-sparkle b">✦</span><span class="plus-sparkle c">✦</span></span>
-    <span class="plus-tag">Zieuton Plus</span>
-    <h2 id="plus-t">Zieute quand tu veux</h2>
-    <p class="plus-why" id="plus-why"></p>
-    <ul class="plus-rules" id="plus-rules"></ul>
-    <ul class="plus-perks">
-      <li><i>∞</i>Mises à jour illimitées</li>
-      <li><i>✦</i>Ton zieuteur en or</li>
-      <li><i>✓</i>Sans pub, tes données chez toi</li>
-    </ul>
-    <div class="plus-plans" role="radiogroup" aria-label="Formule">
-      <button class="plus-plan" type="button" role="radio" data-plan="fr.zyeuto.plus.an"><span class="badge" id="plus-save">−58 %</span><b>À l'année</b><span class="pr" id="plus-an-pr">14,99 €</span><small id="plus-an-sub">soit 1,25 €/mois</small></button>
-      <button class="plus-plan" type="button" role="radio" data-plan="fr.zyeuto.plus.mois"><b>Au mois</b><span class="pr" id="plus-mois-pr">2,99 €</span><small>sans engagement</small></button>
-      <button class="plus-plan" type="button" role="radio" data-plan="fr.zyeuto.plus.avie"><b>À vie</b><span class="pr" id="plus-avie-pr">29,99 €</span><small>un seul paiement</small></button>
+    <div class="plus-scroll">
+      <div class="plus-hero" id="plus-hero" aria-hidden="true"><img class="plus-art" id="plus-art" alt="" decoding="async"><span class="zy-av plus-av-fb" id="plus-av"></span></div>
+      <div class="plus-body">
+        <span class="plus-tag">Zieuton Plus</span>
+        <h2 id="plus-t">Zieute quand tu veux</h2>
+        <p class="plus-why" id="plus-why"></p>
+        <ul class="plus-perks">
+          <li><i aria-hidden="true">∞</i>Mises à jour illimitées</li>
+          <li><i aria-hidden="true">✦</i>Ton Zieuteur en or</li>
+        </ul>
+        <div class="plus-plans" role="radiogroup" aria-label="Formule">
+          <button class="plus-plan" type="button" role="radio" data-plan="fr.zyeuto.plus.an"><span class="pl-dot" aria-hidden="true"></span><span class="pl-t"><b>À l'année <span class="badge" id="plus-save"></span></b><small id="plus-an-sub"></small></span><span class="pl-pr"><span class="pr" id="plus-an-pr"></span><small id="plus-an-per">par an</small></span></button>
+          <button class="plus-plan" type="button" role="radio" data-plan="fr.zyeuto.plus.mois"><span class="pl-dot" aria-hidden="true"></span><span class="pl-t"><b>Au mois</b><small>Sans engagement</small></span><span class="pl-pr"><span class="pr" id="plus-mois-pr"></span><small id="plus-mois-per">par mois</small></span></button>
+          <button class="plus-plan" type="button" role="radio" data-plan="fr.zyeuto.plus.avie"><span class="pl-dot" aria-hidden="true"></span><span class="pl-t"><b>À vie</b><small>À toi pour toujours</small></span><span class="pl-pr"><span class="pr" id="plus-avie-pr"></span><small id="plus-avie-per">Paiement unique</small></span></button>
+        </div>
+        <p class="plus-msg" id="plus-msg" hidden></p>
+        <button class="plus-retry" id="plus-retry" type="button" hidden>Réessayer</button>
+        <p class="plus-legal">Les formules au mois et à l'année se renouvellent toutes seules au même prix, sauf si tu les arrêtes au moins 24 h avant la fin de la période : Réglages, ton nom, Abonnements. À vie : un seul paiement, sans renouvellement. <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener noreferrer">Conditions d'utilisation (Apple)</a> · <a href="conditions.html" target="_blank" rel="noopener noreferrer">Conditions de vente</a> · <a href="confidentialite.html" target="_blank" rel="noopener noreferrer">Confidentialité</a></p>
+      </div>
     </div>
-    <button class="asked-go plus-buy" id="plus-buy" type="button">Continuer</button>
-    <p class="plus-msg" id="plus-msg" hidden></p>
-    <div class="plus-links">
-      <button class="asked-stay" id="plus-later" type="button">Plus tard</button>
-      <button class="asked-stay" id="plus-restore2" type="button">Restaurer mes achats</button>
+    <div class="plus-foot">
+      <button class="plus-buy" id="plus-buy" type="button">Continuer avec l'année</button>
+      <div class="plus-links">
+        <button class="plus-link" id="plus-restore2" type="button">Restaurer mes achats</button>
+        <button class="plus-link" id="plus-later" type="button">Plus tard</button>
+      </div>
     </div>
-    <p class="plus-legal">Les formules au mois et à l'année se renouvellent toutes seules. Tu peux arrêter quand tu veux dans Réglages, ton nom, Abonnements. <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener noreferrer">Conditions d'utilisation (Apple)</a> · <a href="conditions.html" target="_blank" rel="noopener noreferrer">Conditions de vente</a> · <a href="confidentialite.html" target="_blank" rel="noopener noreferrer">Confidentialité</a></p>
   </div>
 </div>
 <div class="goat" id="goat" hidden role="dialog" aria-modal="true" aria-labelledby="goat-t">
   <div class="goat-rays" aria-hidden="true"></div>
+  <div class="goat-art" id="goat-art" aria-hidden="true">
+    <img class="goat-img" id="goat-img" alt="" decoding="async">
+    <span class="zy-av goat-av" id="goat-av"></span>
+  </div>
   <div class="goat-in">
     <span class="plus-tag">Zieuton Plus</span>
-    <span class="goat-hero" aria-hidden="true">
-      <span class="zy-av goat-av" id="goat-av"></span>
-      <svg class="goat-crown" viewBox="0 0 64 40"><defs><linearGradient id="goat-cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2bf"/><stop offset=".35" stop-color="#f4cd63"/><stop offset=".7" stop-color="#c98a20"/><stop offset="1" stop-color="#f8dc7d"/></linearGradient></defs><path d="M6 34 2 8l16 12L32 2l14 18L62 8l-4 26z" fill="url(#goat-cg)" stroke="#8a5a12" stroke-width="1.5" stroke-linejoin="round"/><circle cx="32" cy="24" r="3.5" fill="#fff6d6"/></svg>
-      <span class="plus-sparkle a">✦</span><span class="plus-sparkle b">✦</span><span class="plus-sparkle c">✦</span>
-    </span>
     <p class="goat-kick" id="goat-kick" hidden></p>
     <h2 class="goat-t" id="goat-t">T'es le boss</h2>
     <p class="goat-plan" id="goat-plan">Plus à vie</p>
@@ -6954,7 +6976,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-03-1352";
+const BUILD = "2026-12-03-1506";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7077,36 +7099,91 @@ function canUpdateFree() {
 let plusWaiting = null, plusPlan = "fr.zyeuto.plus.an", plusBusy = false;
 // Ce que l'utilisateur est en train de faire : acheter (et depuis quelle formule) ou restaurer, pour choisir le bon écran doré.
 let plusBuyFrom = "", plusRestoringNow = false;
+// FOU-128 : un achat lancé depuis cette fenêtre, pas encore confirmé (ou en attente d'un parent). Seul un achat confirmé
+// (ou une restauration demandée) ouvre l'écran doré : Plus qui s'active tout seul ne fait pas la fête.
+let plusAwait = false;
+// Prix renvoyés par Apple pour cette ouverture : null = on attend la réponse, sinon id → { price, period }.
+let plusLive = null, plusLiveFail = false, plusLiveTimer = 0, plusAsking = false;
+const PLUS_ART = "media/plus-zieuteur-or-v1.webp";
+// Le zieuteur doré (image rangée dans l'app ou en ligne). Sans image (hors ligne sur un ancien build), on garde un repli.
+function plusArt(img, box) {
+  if (!img || img.dataset.on) return;
+  img.dataset.on = "1";
+  img.addEventListener("error", () => box.classList.add("noart"), { once: true });
+  img.src = asset(PLUS_ART);
+}
 function plusPrice(id) { return (prefs.plusPrices || {})[id]; }
+const PLUS_KEYS = { "fr.zyeuto.plus.an": "an", "fr.zyeuto.plus.mois": "mois", "fr.zyeuto.plus.avie": "avie" };
+const PLUS_WITH = { "fr.zyeuto.plus.an": "l'année", "fr.zyeuto.plus.mois": "le mois", "fr.zyeuto.plus.avie": "la formule à vie" };
+// État du prix d'une formule pour le compte affiché : "ok" (prix Apple reçu), "wait" (on attend Apple), "off" (indisponible).
+function planState(base) {
+  const id = slotId(base, curSlot());
+  if (plusLive && plusLive[id]) return "ok";
+  if (plusLiveFail || plusLive) return "off";
+  return "wait";
+}
 function renderPlusPrices() {
-  // Les comptes ajoutés (2 et 3) ont leur propre Plus, moins cher : on affiche les prix de leurs produits.
-  const slot = curSlot(), fb = slot > 1 ? ["9,99 €", "1,99 €", "19,99 €"] : ["14,99 €", "2,99 €", "29,99 €"];
-  const an = plusPrice(slotId("fr.zyeuto.plus.an", slot)), mois = plusPrice(slotId("fr.zyeuto.plus.mois", slot)), avie = plusPrice(slotId("fr.zyeuto.plus.avie", slot));
-  $("plus-an-pr").textContent = an || fb[0];
-  $("plus-mois-pr").textContent = mois || fb[1];
-  $("plus-avie-pr").textContent = avie || fb[2];
-  // « soit x € par mois » et l'économie, calculés sur les vrais prix du magasin quand on les a.
-  const num = (t) => t ? parseFloat(t.replace(/[^0-9,.]/g, "").replace(",", ".")) : NaN;
-  const a = num(an || fb[0]), m = num(mois || fb[1]);
-  if (a && m) {
-    // Même monnaie et même écriture que le prix affiché par l'App Store (« 12,99 $US » → « 1,08 $US »).
-    const ref = an || fb[0], comma = /\d,\d/.test(ref);
-    const per = (a / 12).toFixed(2).replace(".", comma ? "," : ".");
-    $("plus-an-sub").textContent = `soit ${ref.replace(/\d[\d\s.,\u00a0\u202f]*\d|\d/, per)}/mois`;
-    $("plus-save").textContent = `−${Math.round((1 - a / (m * 12)) * 100)} %`;
+  const slot = curSlot(), num = (t) => t ? parseFloat(t.replace(/[^0-9,.]/g, "").replace(",", ".")) : NaN;
+  const price = {};
+  for (const base of Object.keys(PLUS_KEYS)) {
+    const id = slotId(base, slot), st = planState(base), k = PLUS_KEYS[base];
+    const btn = document.querySelector(`.plus-plan[data-plan="${base}"]`);
+    // Prix localisé d'Apple ; pendant l'attente, le dernier prix connu de ce compte (sinon « … »).
+    price[base] = st === "ok" ? plusLive[id].price : st === "wait" ? plusPrice(id) || "" : "";
+    $(`plus-${k}-pr`).textContent = st === "off" ? "Prix indisponible" : price[base] || "…";
+    btn.classList.toggle("off", st === "off"); btn.classList.toggle("wait", st === "wait");
+    btn.setAttribute("aria-disabled", String(st === "off"));
+    const per = st === "ok" ? plusLive[id].period : "";
+    $(`plus-${k}-per`).textContent = k === "avie" ? "Paiement unique" : (per === "year" || (!per && k === "an")) ? "par an" : "par mois";
+    $(`plus-${k}-per`).hidden = st === "off";
   }
+  // « soit x € par mois » et l'économie, calculés sur les vrais prix du magasin, dans la même écriture (« 12,99 $US » → « 1,08 $US »).
+  const ref = price["fr.zyeuto.plus.an"], a = num(ref), m = num(price["fr.zyeuto.plus.mois"]);
+  if (a) {
+    const per = (a / 12).toFixed(2).replace(".", /\d,\d/.test(ref) ? "," : ".");
+    $("plus-an-sub").textContent = `soit ${ref.replace(/\d[\d\s.,  ]*\d|\d/, per)}/mois`;
+  } else $("plus-an-sub").textContent = "Le plus avantageux";
+  $("plus-save").textContent = a && m && a < m * 12 ? `−${Math.round((1 - a / (m * 12)) * 100)} %` : "";
+  renderPlusBuy();
+}
+function renderPlusBuy() {
+  const b = $("plus-buy");
+  if (plusBusy) { b.disabled = true; b.textContent = "Un instant…"; return; }
+  const st = planState(plusPlan), mine = document.querySelector(`.plus-plan[data-plan="${plusPlan}"]`)?.disabled;
+  b.disabled = st !== "ok" || !!mine;
+  b.textContent = st === "wait" ? "Chargement des prix…" : st === "off" ? "Formule indisponible" : `Continuer avec ${PLUS_WITH[plusPlan]}`;
+  // Prix indisponible : on le dit clairement, avec un bouton pour redemander à l'App Store.
+  const off = Object.keys(PLUS_KEYS).filter((x) => planState(x) === "off").length, m = $("plus-msg");
+  $("plus-retry").hidden = !off;
+  if ($("plus").hidden) return;
+  if (off === 3 || st === "off") {
+    plusMsg(off === 3 ? "Les prix de l'App Store ne sont pas disponibles pour l'instant. Vérifie ta connexion, puis réessaie." : "Cette formule n'est pas disponible pour l'instant sur l'App Store. Choisis-en une autre ou réessaie plus tard.");
+    m.dataset.price = "1";
+  } else if (m.dataset.price) plusMsg("");
 }
 function selectPlan(id) {
   plusPlan = id;
   document.querySelectorAll(".plus-plan").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.plan === id)));
+  renderPlusBuy();
 }
 function plusMsg(text) {
   // Fenêtre fermée (bouton des réglages) : le message s'affiche sous la sauvegarde.
   if (text && $("plus").hidden) return flash(text, "err");
-  $("plus-msg").textContent = text || ""; $("plus-msg").hidden = !text;
+  $("plus-msg").textContent = text || ""; $("plus-msg").hidden = !text; $("plus-msg").dataset.price = "";
+}
+// Demande les prix à l'app (déjà reçus : on les garde, l'app les renvoie). Sans réponse utile au bout de 8 s,
+// les formules passent « indisponibles », avec un bouton Réessayer.
+function askPlusPrices() {
+  plusLiveFail = false;
+  clearTimeout(plusLiveTimer);
+  if (!plusLive) {
+    plusAsking = true;
+    plusLiveTimer = setTimeout(() => { plusAsking = false; if (!plusLive) { plusLiveFail = true; renderPlusPrices(); } }, 8e3);
+  }
+  renderPlusPrices();
+  nativePost({ type: "plus", action: "get" });
 }
 function openPlus(why) {
-  const next = nextFreeAt();
   $("plus-why").textContent = why === "import"
     ? `Ton fichier est prêt, mais ta mise à jour gratuite du mois est déjà faite. Avec Plus, il s'importe tout de suite.`
     : why === "update"
@@ -7115,50 +7192,43 @@ function openPlus(why) {
   // Plusieurs comptes sur ce téléphone : chacun prend son propre Plus. Un compte ajouté n'a pas de version gratuite.
   if (guestAcct()) $("plus-why").textContent = `${acctMe(curAcct()).name ? "Le compte de " + acctMe(curAcct()).name : "Ce compte"} n'a pas la version gratuite : elle est déjà prise par ${acctName(accts().find((a) => a.id === freeAcctId()))} sur ce téléphone. Il lui faut son propre Zieuton Plus dès le 1er import. Ensuite, c'est illimité.`;
   else if (accts().length > 1) $("plus-why").textContent += ` Ce Plus est pour le compte de ${acctName(curAcct())} seulement.`;
-  // Aperçu : ton bonhomme tel qu'il sera avec Plus, en or.
+  plusArt($("plus-art"), $("plus-hero"));
+  // Repli sans image : ton bonhomme tel qu'il sera avec Plus, en or.
   $("plus-av").innerHTML = avatarSVG(prefs.zy?.look || {}, true);
-  $("plus-rules").innerHTML = freeRules().map((r) => `<li class="${r.used ? "off" : "on"}"><b>${r.k}</b><span>${r.t}${r.used ? " ✓" : ""}</span></li>`).join("")
-    + `<li class="gold"><b>Avec Plus</b><span>illimité</span></li>`;
   // Changer de formule : la formule actuelle est grisée, la suivante est choisie d'avance.
   const cur = why === "change" && hasPlus() ? curPlan() : "";
-  $("plus-rules").hidden = !!cur; // les règles de la version gratuite ne servent plus
   document.querySelectorAll(".plus-plan").forEach((b) => { const mine = b.dataset.plan === cur; b.disabled = mine; b.classList.toggle("mine", mine); });
   if (cur) {
     $("plus-why").textContent = `Tu as Plus ${PLUS_PLANS[cur] || ""}. Choisis une autre formule : l'App Store fait le changement.`
       + (cur !== "fr.zyeuto.plus.avie" ? " Si tu prends À vie, arrête ensuite ton abonnement dans « Gérer mon abonnement »." : "");
     plusPlan = cur === "fr.zyeuto.plus.an" ? "fr.zyeuto.plus.avie" : "fr.zyeuto.plus.an";
   }
-  selectPlan(plusPlan); renderPlusPrices(); plusMsg("");
-  $("plus-buy").disabled = false; $("plus-buy").textContent = "Continuer";
+  plusBusy = false; plusMsg("");
+  selectPlan(plusPlan);
   $("plus").hidden = false;
-  nativePost({ type: "plus", action: "get" });
+  $("plus").querySelector(".plus-scroll").scrollTop = 0;
+  askPlusPrices();
 }
 function closePlus() {
   $("plus").hidden = true;
+  clearTimeout(plusLiveTimer); plusAsking = false;
   // Fenêtre fermée sans acheter : le fichier en attente n'est pas importé.
   if (plusWaiting && !hasPlus()) { plusWaiting = null; toast(guestAcct() ? "Pas d'import : ce compte a besoin de son propre Plus." : "Pas d'import cette fois. Ta prochaine mise à jour gratuite arrive bientôt.", false); }
-}
-// Où en est l'utilisateur dans la version gratuite : 1er import, 2e (comparaison), puis 1 par mois.
-function freeRules() {
-  const n = state.snapshots.length, next = nextFreeAt(), monthOk = canUpdateFree();
-  if (guestAcct()) return [{ k: "Autre compte", t: "Plus dès le 1er import", used: false }];
-  return [
-    { k: "1er import", t: "ton point de départ", used: n >= 1 },
-    { k: "2e import", t: "ta première comparaison", used: n >= 2 },
-    { k: "Ensuite", t: n < 2 || monthOk ? "1 mise à jour par mois" : `1 par mois, prochaine dans ${freeLeft(next)}`, used: false },
-  ];
 }
 function renderPlusMini() {
   $("plus-mini").hidden = !storeApp();
   if (!storeApp()) return;
+  plusArt($("plus-mini-art"), $("plus-mini-art").parentElement);
   const n = state.snapshots.length, next = nextFreeAt();
   $("plus-mini").classList.toggle("on", hasPlus());
+  $("plus-mini-cta").hidden = hasPlus();
   if (hasPlus()) { $("plus-mini-bar").hidden = true; $("plus-mini-t").textContent = "Zieuton Plus activé"; $("plus-mini-s").textContent = "Mises à jour illimitées, et ton zieuteur en or."; return; }
-  if (guestAcct()) { $("plus-mini-bar").hidden = true; $("plus-mini-t").textContent = acctMe(curAcct()).name ? `Plus pour ${acctMe(curAcct()).name}` : "Plus pour ce compte"; $("plus-mini-s").textContent = "La version gratuite est prise par un autre compte"; return; }
-  $("plus-mini-t").textContent = n === 0 ? "Gratuit pour commencer"
+  $("plus-mini-t").textContent = "Mises à jour illimitées";
+  if (guestAcct()) { $("plus-mini-bar").hidden = true; $("plus-mini-s").textContent = acctMe(curAcct()).name ? `Ce compte (${acctMe(curAcct()).name}) a besoin de son Plus` : "Ce compte a besoin de son propre Plus"; return; }
+  // La version gratuite reste dite : où on en est, et quand revient la prochaine mise à jour offerte.
+  $("plus-mini-s").textContent = n === 0 ? "Gratuit pour commencer, puis 1 par mois"
     : n === 1 ? "Ta comparaison est offerte"
-    : canUpdateFree() ? "Ta mise à jour est offerte" : `Prochaine offerte dans ${freeLeft(next)}`;
-  $("plus-mini-s").textContent = n < 2 ? "Ensuite 1 par mois, ou illimité avec Plus" : "Avec Plus, c'est illimité";
+    : canUpdateFree() ? "Ta mise à jour du mois est offerte" : `Prochaine offerte dans ${freeLeft(next)}`;
   const waiting = n >= 2 && !canUpdateFree();
   $("plus-mini-bar").hidden = !waiting;
   if (waiting) $("plus-mini-bar").firstElementChild.style.width = `${Math.round(freeLeftPart(next) * 100)}%`;
@@ -7197,6 +7267,7 @@ function openGoat(kind) {
   $("goat-t").textContent = x.t;
   $("goat-plan").textContent = `Plus ${PLUS_PLANS[curPlan()] || ""}`.trim();
   $("goat-s").textContent = x.s;
+  plusArt($("goat-img"), $("goat-art"));
   $("goat-av").innerHTML = avatarSVG(prefs.zy?.look || {}, true);
   $("goat").hidden = false;
 }
@@ -7230,32 +7301,48 @@ window.zyeutoPlus = (d) => {
   else delete prefs.plusSlots;
   if (Array.isArray(d.products) && d.products.length) {
     prefs.plusPrices = Object.fromEntries(d.products.map((p) => [p.id, p.price]));
-  }
+    // Prix localisés d'Apple, formule par formule et compte par compte (fr.zyeuto.plus2.an = compte 2…).
+    plusLive = Object.fromEntries(d.products.filter((p) => p && p.id && p.price).map((p) => [p.id, { price: String(p.price), period: p.period || "" }]));
+    plusLiveFail = false; plusAsking = false; clearTimeout(plusLiveTimer);
+  } else if (Array.isArray(d.products) && !plusLive && !plusAsking) plusLiveFail = true;
   if (DEMO) { realPrefs.plus = prefs.plus; realPrefs.plusSlots = prefs.plusSlots; if (prefs.plusPrices) realPrefs.plusPrices = prefs.plusPrices; try { localStorage.setItem("abo-prefs", JSON.stringify(realPrefs)); } catch { /* normal : stockage du navigateur indisponible */ } }
   savePrefs();
+  const r = d.result;
+  if (r) { plusBusy = false; plusRestoring(false); }
   renderPlusPrices(); renderPlusBlock(); try { renderAcct(); } catch (e) { logError("render-acct", e); }
   // Plus vient de s'activer (ou de s'arrêter) : le bonhomme change de couleur partout.
   if (was !== hasPlus()) { try { renderHomeZy(); renderZy(); render(); } catch (e) { logError("plus-render", e); } }
-  const r = d.result;
-  if (r) { plusBusy = false; $("plus-buy").disabled = false; $("plus-buy").textContent = "Continuer"; plusRestoring(false); }
   // Restauration : l'écran doré s'affiche à chaque fois, même si ce compte avait déjà Plus.
-  if (r === "restored" && hasPlus()) return plusUnlocked("restored");
-  if (r === "ok" && hasPlus()) return plusUnlocked(plusBuyFrom ? "change" : "buy");
+  if (r === "restored" && hasPlus()) { plusAwait = false; return plusUnlocked("restored"); }
+  if (r === "ok" && hasPlus()) { plusAwait = false; return plusUnlocked(plusBuyFrom ? "change" : "buy"); }
+  // Annulé dans la fenêtre d'Apple : on reste sur les offres, sans message d'erreur.
+  if (r === "cancel") { plusAwait = false; return; }
   if (r === "restored" && !hasPlus()) return plusMsg(`Aucun Zieuton Plus trouvé pour le compte de ${acctName(curAcct())}. Chaque compte a son propre Plus.`);
   if (r === "none") return plusMsg("Aucun achat Zieuton Plus trouvé sur ce compte Apple.");
+  // En attente d'un parent : l'achat n'est pas encore confirmé. Si Apple l'accepte pendant que la fenêtre est ouverte, l'écran doré suivra.
   if (r === "pending") return plusMsg("Achat en attente : il doit encore être accepté (par exemple par un parent). Plus s'activera tout seul.");
-  if (r === "error") return plusMsg("L'achat n'a pas pu se faire. Vérifie ta connexion et réessaie.");
-  // L'app prévient d'abord que Plus est actif, puis envoie le résultat : l'écran doré s'ouvre dès le premier signe.
-  if (!was && hasPlus() && !$("plus").hidden) plusUnlocked(plusRestoringNow ? "restored" : "buy");
+  if (r === "error" || r === "ok") { plusAwait = false; return plusMsg("L'achat n'a pas pu se faire. Vérifie ta connexion et réessaie."); }
+  if (r) return;
+  // L'app prévient d'abord que Plus est actif, puis envoie le résultat : l'écran doré s'ouvre dès le premier signe,
+  // mais seulement pour un achat lancé ici ou une restauration demandée.
+  if (!was && hasPlus() && !$("plus").hidden) {
+    if (plusAwait || plusRestoringNow) { plusAwait = false; return plusUnlocked(plusRestoringNow ? "restored" : "buy"); }
+    // Plus déjà actif sur ce compte (acheté ailleurs, renouvelé) : pas de fête, la fenêtre se range et un fichier en attente s'importe.
+    $("plus").hidden = true; clearTimeout(plusLiveTimer); plusAsking = false;
+    toast("Zieuton Plus est actif sur ce compte.", false);
+    if (plusWaiting) { const w = plusWaiting; plusWaiting = null; pending = w.pending; commit(w.takenAt).catch((e) => logError("plus-import", e)); }
+  }
 };
-document.querySelectorAll(".plus-plan").forEach((b) => b.addEventListener("click", () => { haptic("selection"); selectPlan(b.dataset.plan); }));
+document.querySelectorAll(".plus-plan").forEach((b) => b.addEventListener("click", () => { if (b.classList.contains("off")) return; haptic("selection"); selectPlan(b.dataset.plan); }));
 $("plus-buy").addEventListener("click", () => {
-  if (plusBusy) return;
-  plusBusy = true; plusMsg("");
-  $("plus-buy").disabled = true; $("plus-buy").textContent = "Un instant…";
+  // Seulement une formule dont Apple a donné le prix pour ce compte.
+  if (plusBusy || planState(plusPlan) !== "ok") return;
+  plusBusy = true; plusAwait = true; plusMsg("");
+  renderPlusBuy();
   plusBuyFrom = hasPlus() ? curPlan() : "";
   nativePost({ type: "plus", action: "buy", id: slotId(plusPlan, curSlot()) });
 });
+$("plus-retry").addEventListener("click", () => { haptic("light"); plusMsg(""); askPlusPrices(); });
 // Pendant la recherche (Apple peut demander le mot de passe), le bouton le dit : on voit que ça travaille.
 let plusRestoreTimer = 0;
 function plusRestoring(on) {
