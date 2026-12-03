@@ -64,6 +64,9 @@ jobs:
 
       - name: Lecture des écrans d'Instagram sur des pages reconstituées (FOU-121)
         run: npm run test:lecteur
+      - name: Banc de test bout en bout (FOU-135)
+        if: ${{ !cancelled() }}
+        run: npm run test:banc
 
   ios:
     name: Coque iPhone (compilation Xcode, sans signature)
