@@ -8,6 +8,8 @@ struct BancStep: Decodable {
     let kind: String          // avant | resume | apres | attente | rouvre
     let pending: [String]?
     let ready: [String]?
+    let login: Bool?           // Instagram demande de se reconnecter (le lecteur voit un champ de mot de passe, pas la liste)
+    let offline: Bool?         // pas de connexion internet
 }
 struct BancTrace: Decodable {
     let id: String
@@ -49,12 +51,17 @@ for trace in traces {
             // L'app est fermée puis rouverte : seuls le jour, la référence, l'empreinte et l'ambiguïté sont gardés (comme ExportWatcher).
             ready = ReadyProof(day: ready.day, baseline: ready.baseline, signature: ready.signature, ambiguous: ready.ambiguous)
         default: // attente
-            let p = s.pending ?? [], r = s.ready ?? []
-            ready.read(pending: p, ready: r, now: now, calendar: cal)
-            let v = ready.verdict(pending: p, ready: r, login: false, offline: false, now: now, calendar: cal)
+            let p = s.pending, r = s.ready
+            let hadBaseline = ready.baseline != nil
+            // Comme ExportWatcher : la liste n'est relue que si elle a été lue (pas pendant une reconnexion ni hors ligne).
+            if s.offline != true, let p, let r { ready.read(pending: p, ready: r, now: now, calendar: cal) }
+            // Coque 25 (ExportWatcher.confirmUnsure) : la référence vient d'être fixée sur la carte du jour : demande confirmée.
+            if !hadBaseline, ready.baseline != nil, out["confirmedAt"] == nil { out["confirmedAt"] = s.t }
+            let v = ready.verdict(pending: s.offline == true ? nil : p, ready: s.offline == true ? nil : r, login: s.login == true,
+                                  offline: s.offline == true, now: now, calendar: cal)
             history.append(v.rawValue)
             out["ready"] = v.rawValue
-            out["expiry"] = ready.identifiedExpiry(ready: r, now: now, calendar: cal).map { dayFmt.string(from: $0) } ?? NSNull()
+            out["expiry"] = ready.identifiedExpiry(ready: r ?? [], now: now, calendar: cal).map { dayFmt.string(from: $0) } ?? NSNull()
             out["baseline"] = ready.baseline ?? -1
             out["ambiguous"] = ready.ambiguous
         }

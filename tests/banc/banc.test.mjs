@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { liste, VARIANTES } from "./instagram.mjs";
+import { liste, connexion, VARIANTES } from "./instagram.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -40,7 +40,7 @@ before(async () => {
 after(async () => { await browser?.close(); if (dir) rmSync(dir, { recursive: true, force: true }); });
 
 // Étage 1 : la page fabriquée, le lecteur posé comme dans l'app, le dernier état qu'il envoie.
-async function lire(cartes, variante) {
+async function lire(cartes, variante, html = null) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.addInitScript(() => {
     window.__sent = [];
@@ -48,7 +48,7 @@ async function lire(cartes, variante) {
     window.webkit = { messageHandlers: { zyeutoState: h("state"), zyeutoTap: h("tap"), zyeutoRing: h("ring") } };
   });
   const f = join(dir, `page-${++numero}.html`);
-  writeFileSync(f, liste(cartes, variante));
+  writeFileSync(f, html || liste(cartes, variante));
   await page.goto("file://" + f);
   await page.evaluate(READER);
   await page.waitForFunction(() => window.__sent.some((x) => x.n === "state"), null, { timeout: 3000 });
@@ -75,6 +75,7 @@ async function carte(sc, out) {
   if (out.alreadyPending) msgs.push(["meta", "requested", { existing: true, today: !!out.pendingToday }]);
   else if (out.proof === "toCheck") msgs.push(["meta", "unsure", { today: false }]);
   else if (out.proof === "confirmed" || sc.dayKnown) msgs.push(["meta", "requested", { existing: false, today: false }]);
+  if (out.confirmedAt != null) msgs.push(["meta", "confirmed"]);
   for (const st of out.history || []) msgs.push(["watch", st]);
   if ((out.history || []).includes("ready")) msgs.push(["meta", "ready"]);
   await page.evaluate((msgs) => {
@@ -84,10 +85,14 @@ async function carte(sc, out) {
     }
     render();
   }, msgs);
-  const t = (await page.textContent("#weekly-title")).trim();
+  const r = await page.evaluate(() => ({
+    titre: document.getElementById("weekly-title").textContent.trim(),
+    ligne: (document.querySelector("#wk-state span") || {}).textContent || "",
+    bouton: document.getElementById("wk-state-go") ? document.getElementById("wk-state-go").textContent.trim() : null,
+  }));
   await page.close();
   assert.deepEqual(errors, [], "aucune erreur dans la page");
-  return t;
+  return r;
 }
 
 // Ce que chaque carte doit donner à la lecture : une ligne « en attente » ou « prête », avec SA date.
@@ -98,9 +103,19 @@ function attendusLecture(cartes) {
 const resultats = {};
 for (const v of Object.keys(VARIANTES)) {
   for (const sc of SCENARIOS) {
-    test(`${v} · ${sc.id} : ${sc.titre}`, async () => {
+    const lim = VARIANTES[v].limite;
+    const todo = lim && lim.ids.includes(sc.id) ? lim.raison : undefined;
+    test(`${v} · ${sc.id} : ${sc.titre}`, { todo }, async () => {
       const steps = [];
       for (const e of sc.etapes) {
+        if (e.horsLigne) { steps.push({ t: e.t, kind: e.kind, offline: true }); continue; }
+        if (e.ecran === "connexion") {
+          const st = await lire([], v, connexion(v));
+          assert.equal(st.login, true, "l'écran de connexion d'Instagram est reconnu");
+          assert.equal(st.rows, null, "aucune liste lue sur l'écran de connexion");
+          steps.push({ t: e.t, kind: e.kind, login: true });
+          continue;
+        }
         if (!e.cartes) { steps.push({ t: e.t, kind: e.kind }); continue; }
         const st = await lire(e.cartes, v);
         const pending = st.rows || [], ready = st.ready || [];
@@ -109,13 +124,15 @@ for (const v of Object.keys(VARIANTES)) {
         const att = attendusLecture(e.cartes);
         assert.equal(pending.length, att.pending.length, `${e.kind} t=${e.t} : ${att.pending.length} ligne(s) en attente attendue(s), lu ${JSON.stringify(pending)}`);
         assert.equal(ready.length, att.ready.length, `${e.kind} t=${e.t} : ${att.ready.length} fichier(s) prêt(s) attendu(s), lu ${JSON.stringify(ready)}`);
-        att.pending.forEach((d, i) => assert.ok(pending[i].includes(d), `date ${d} lue sur la ligne en attente : ${pending[i]}`));
-        att.ready.forEach((d, i) => assert.ok(ready[i].includes(d), `date ${d} lue sur le fichier prêt : ${ready[i]}`));
+        const ecrite = (d) => VARIANTES[v].lettres ? `${+d.split("/")[0]} ` : d;
+        att.pending.forEach((d, i) => assert.ok(pending[i].includes(ecrite(d)), `date ${d} lue sur la ligne en attente : ${pending[i]}`));
+        att.ready.forEach((d, i) => assert.ok(ready[i].includes(ecrite(d)), `date ${d} lue sur le fichier prêt : ${ready[i]}`));
         steps.push({ t: e.t, kind: e.kind, pending, ready });
       }
       if (!brain) return; // CI Linux : l'étage 2 tourne sur le Mac.
       const out = JSON.parse(execFileSync(brain, { input: JSON.stringify([{ id: sc.id, start: "2026-11-30T12:00:00", dayKnown: sc.dayKnown, steps }]) }).toString());
       resultats[`${v}·${sc.id}`] = out;
+      if (process.env.BANC_TRACE) console.log(v, sc.id, JSON.stringify(steps.map((x) => [x.kind, x.pending, x.ready])), JSON.stringify(out));
       const a = sc.attendu;
       if (VARIANTES[v].inconnue) {
         // R2 : quand Instagram change d'écriture, Zieuton ne conclut rien à tort : jamais « prêt », jamais une date attribuée.
@@ -127,7 +144,13 @@ for (const v of Object.keys(VARIANTES)) {
       for (const k of ["proof", "ready", "expiry", "baseline", "ambiguous", "alreadyPending", "pendingToday"]) {
         if (k in a) assert.deepEqual(out[k], a[k], `${k} : attendu ${JSON.stringify(a[k])}, obtenu ${JSON.stringify(out[k])} (historique ${out.history})`);
       }
-      if (a.carte && v === "V1") assert.equal(await carte(sc, out), a.carte, `étage 3 : carte de l'accueil (décisions ${JSON.stringify(out)})`);
+      if ("confirme" in a) assert.equal(out.confirmedAt != null, a.confirme, `demande à vérifier confirmée par la coque : ${JSON.stringify(out)}`);
+      if (a.carte && v === "V1") {
+        const c = await carte(sc, out);
+        assert.equal(c.titre, a.carte, `étage 3 : carte de l'accueil (décisions ${JSON.stringify(out)})`);
+        if (a.ligne) assert.match(c.ligne, new RegExp(a.ligne), "étage 3 : ligne d'état de la carte");
+        if ("bouton" in a) assert.equal(c.bouton, a.bouton, "étage 3 : bouton de la carte");
+      }
       if (a.jamais) assert.ok(!out.history.includes(a.jamais), `jamais « ${a.jamais} » : historique ${out.history}`);
       if (a.historyStart) assert.equal(out.history[0], a.historyStart);
     });

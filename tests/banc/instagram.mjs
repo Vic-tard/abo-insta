@@ -14,6 +14,11 @@ export const VARIANTES = {
   V2: { lang: "en", bloc: true, invisibles: true, fenetre: true },
   // V3 : la liste directement dans la page, défilée : « Créer une exportation » est hors de l'écran.
   V3: { lang: "fr", bloc: true, invisibles: true, fenetre: false, defilee: true },
+  // V4 : la date écrite en lettres (« 30 nov. 2026 »), hypothèse : jamais observée sur iPhone, où Instagram écrit « 30/11/2026 ».
+  // Limite connue (FOU-148) : la coque ne lit « Expire le » qu'en chiffres. Un fichier « Expire le 4 déc. 2026 » n'est jamais compté :
+  // jamais « prêt » à tort, mais jamais « prêt » du tout, et la carte dit « je n'ai pas pu lire ta liste ». Cas marqués « à faire ».
+  V4: { lang: "fr", bloc: true, invisibles: false, fenetre: true, lettres: true,
+    limite: { ids: ["E19", "E20", "E20b", "E21", "E23"], raison: "FOU-148 : « Expire le » écrit en lettres pas lu par la coque" } },
   // V5 : structure inconnue : les dates dans une colonne, tous les boutons dans une autre. Impossible de savoir quel bouton va
   // avec quelle date : la lecture doit rester prudente (jamais « prêt » ni date attribuée), pas forcément tout lire.
   V5: { lang: "fr", inconnue: true },
@@ -32,9 +37,13 @@ const MOTS = {
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const enLettres = (d) => { const [j, m, a] = d.split("/"); return `${+j} ${MOIS[+m - 1]} ${a}`; };
+
 function carte(c, v, m) {
   const pret = c.etat === "pret";
-  const d = v.invisibles ? `‎${c.date}‎` : c.date;
+  const brute = v.lettres ? enLettres(c.date) : c.date;
+  const d = v.invisibles ? `‎${brute}‎` : brute;
   const quand = pret ? `${m.expire} ${d} · ${m.taille}` : `${m.demandee} ${d}`;
   const date = v.bloc ? `<span>${esc(m.ligne)}<br>${esc(quand)}</span>` : `<div><span>${esc(m.ligne)}</span></div><div><span>${esc(quand)}</span></div>`;
   const boutons = (pret ? `<div><button>${m.dl}</button></div>` : "") + `<div><button>${m.annuler}</button></div>`;
@@ -66,4 +75,12 @@ export function liste(cartes, nom = "V1") {
     .carte { border: 1px solid #ddd; border-radius: 16px; padding: 12px; margin: 8px 0; }
     button { padding: 10px 24px; border-radius: 20px; border: 0; background: #eee; } .bleu { background: #0064e0; color: #fff; width: 100%; }
   </style><body>${contenu}${v.defilee ? `<script>scrollTo(0, 130)</script>` : ""}</body>`;
+}
+
+/** Instagram demande de se reconnecter pendant une vérification (E13) : un champ de mot de passe, pas de liste. */
+export function connexion(nom = "V1") {
+  const m = MOTS[VARIANTES[nom].lang || "fr"];
+  return `<!doctype html><meta charset="utf-8"><body><h2>Instagram</h2>
+    <input name="username" aria-label="${m === MOTS.en ? "Username" : "Nom d'utilisateur"}"><input type="password" aria-label="${m === MOTS.en ? "Password" : "Mot de passe"}">
+    <button>${m === MOTS.en ? "Log in" : "Se connecter"}</button></body>`;
 }
