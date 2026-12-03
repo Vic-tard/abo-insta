@@ -59,7 +59,7 @@ Cette liste regroupe les tests du lot 32 et tout ce qui reste à prouver pour FO
 
 ## Partie 5 : les visuels (clair puis sombre)
 
-Fais ce tour deux fois : une fois en mode clair, une fois en sombre (Centre de contrôle > appui long sur la luminosité > Mode sombre). Une capture d'écran par défaut vu suffit.
+Fais ce tour deux fois : une fois en mode clair, une fois en sombre (Centre de contrôle > appui long sur la luminosité > Mode sombre). Si quelque chose cloche, une capture d'écran suffit.
 
 | # | À faire | Résultat attendu | Ticket |
 |---|---|---|---|
