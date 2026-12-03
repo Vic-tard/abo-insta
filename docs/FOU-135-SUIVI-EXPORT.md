@@ -400,3 +400,9 @@ Au banc, G1 à G5 vivent à l'étage 1 (pages reconstituées de ces écrans) et 
 2. **La machine du suivi (étage 2) : oui, sans changer le comportement de l'app**, dans une PR de coque séparée, **laissée ouverte** pour ChatGPT et Victor. Son numéro de build sera fixé quand ce build sera décidé (le build 28 est celui de #186). Elle ne démarre qu'après B1 à B6 du build 27, pour ne pas mélanger deux changements de coque.
 3. **R1 : la page arrête l'attente à 96 h, comme la coque.** La coque refuse déjà toute reprise à ce seuil. Rien n'est effacé. Correctif page seule : PR #185, fusionnée en canal test le 30 nov. (CI verte, `docs/AUTONOMIE.md`).
 4. **Scénarios : la liste est complétée** par G1 à G5 (simulateur du 30 nov.), E18b, E20b, E24b et E31 à E35 (relecture du 30 nov.). Chaque nouveau bug vu sur iPhone ou au simulateur ajoute un scénario, avant son correctif.
+
+## 10. Avancement de la phase 2
+
+- **3 déc. : étages 1 et 2 du banc (`tests/banc/`, `npm run test:banc`, pas encore dans la CI).** 9 scénarios (E01, E03, E04, E19, E20, E20b, E21, E22, E23) rejoués dans 6 écritures d'Instagram (V1, V1b, V2, V3, V5, V6) : 55 cas. Étage 1 : le vrai lecteur lit des pages fabriquées (CI Linux). Étage 2 : ce qu'il lit passe dans le vrai `ExportProof` / `ReadyProof`, compilés tels quels depuis le bloc EXPORT-PROOF (Mac seulement, pas encore la « machine du suivi »). Contre-épreuve : en retirant la référence (bug du 30 nov.), 8 cas échouent (E21, et E19/E20b en structure inconnue), donc le banc voit bien ce bug.
+- Reste : étage 3 (page avec une fausse coque qui rejoue ces résultats), machine du suivi (PR de coque), étage 4 (simulateur), scénarios E05 à E18 et E24 à E35, et V4 (date écrite autrement).
+
