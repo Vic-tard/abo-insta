@@ -4,7 +4,7 @@ Build 32 = coque (Xcode nécessaire) + page (canal test). Il n'y a **pas de buil
 
 **Règle : tout se fait dans la vraie app**, avec le compte de test `vicfrnt` et une vraie demande d'export, comme pour le build 30. Jamais dans la démo (sauf le test 18, qui vérifie justement ce que verra l'examinateur Apple). Filme l'écran pendant les tests.
 
-Cette liste regroupe les tests du lot 32 et tout ce qui reste à prouver pour FOU-105 (validation du build final) et FOU-128 (achats). Tout OK → les tickets passent à « Done ».
+Cette liste regroupe les tests du lot 32 et tout ce qui reste à prouver pour FOU-105 (validation du build final), FOU-128 (achats et nouvel écran Plus), le tour visuel de la refonte (FOU-119) et le zieuteur 3D corrigé (FOU-147). Tout OK → les tickets passent à « Done ».
 
 ## Ce qui change dans le build 32
 
@@ -57,6 +57,24 @@ Cette liste regroupe les tests du lot 32 et tout ce qui reste à prouver pour FO
 | 20 | Supprime Zieuton, réinstalle-le depuis TestFlight, ouvre-le | Comptes, imports et historique retrouvés depuis iCloud | FOU-105 |
 | 21 | Réglages > Zieuton Plus > « Restaurer mes achats » | Plus de nouveau actif | FOU-128 |
 
-## À corriger avant la soumission
+## Partie 5 : les visuels (clair puis sombre)
 
-- La note pour l'examinateur (`docs/note-revue-apple.md`, partie 2) parle encore de rappels « 15 min, 1 h, 4 h et 24 h » : passer à 10 min.
+Fais ce tour deux fois : une fois en mode clair, une fois en sombre (Centre de contrôle > appui long sur la luminosité > Mode sombre). Une capture d'écran par défaut vu suffit.
+
+| # | À faire | Résultat attendu | Ticket |
+|---|---|---|---|
+| 22 | Pendant la demande (partie 1), regarde l'écran « On va chercher tes abonnés chez Instagram » | Le manche de la loupe descend derrière le mur, sans coupure ni rayures sombres | FOU-147 |
+| 23 | Parcours les écrans : Bienvenue (via « Voir la démo »), accueil et carte export, attente, bilan, graphiques, mini-jeux, réglages | Zieuteur toujours derrière son mur, aucun trou ni bord blanc autour ; textes lisibles ; pas de couleur dorée hors Plus | FOU-119, FOU-147 |
+| 24 | Accueil : l'encart Zieuton Plus | Aperçu du Zieuteur doré, « Mises à jour illimitées », lien « Découvrir Plus › » | FOU-128 (#198) |
+| 25 | Touche « Découvrir Plus › » | Écran prune et or : Zieuteur doré en haut, 3 formules avec les prix d'Apple, bouton « Continuer avec… », tout tient sans défiler (même sur petit écran) | FOU-128 (#198) |
+| 26 | Après l'achat du test 19 | Écran doré de succès ; à sa fermeture, l'import en attente reprend | FOU-128 (#198) |
+
+Les tests 24 à 26 ne valent que si la PR #198 (direction visuelle Plus, page seule) est fusionnée avant tes tests. Sinon, ils passent au prochain tour.
+
+## Ce que les tests automatiques couvrent déjà
+
+À chaque PR, la CI relance 73 tests d'import et de comparaison, 257 tests du lecteur d'écrans Instagram et de la page, et le banc de test de l'export de bout en bout (55 cas, FOU-135). Tout passe sur `main` le 3 déc. Ces tests remplacent les essais sur iPhone pour les écrans d'Instagram reconstitués, pas pour les vraies notifications, iCloud ou les achats : ceux-là restent ci-dessus.
+
+## Corrigé avant la soumission
+
+- La note pour l'examinateur (`docs/note-revue-apple.md`) dit maintenant « 10 min, 1 h, 4 h et 24 h ».
