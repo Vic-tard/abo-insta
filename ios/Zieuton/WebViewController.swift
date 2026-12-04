@@ -61,10 +61,10 @@ final class WebViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Même fond que la page, en clair comme en sombre : pas de flash à l'ouverture.
+        // Même fond que la page (et l'écran de lancement), en clair comme en sombre : pas de flash à l'ouverture.
         let bg = UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(red: 0x16 / 255, green: 0x11 / 255, blue: 0x12 / 255, alpha: 1)
-            : UIColor(red: 0xfa / 255, green: 0xf5 / 255, blue: 0xf5 / 255, alpha: 1) }
+            ? UIColor(red: 0x23 / 255, green: 0x11 / 255, blue: 0x1b / 255, alpha: 1)
+            : UIColor(red: 0xf8 / 255, green: 0xd7 / 255, blue: 0xe2 / 255, alpha: 1) }
         view.backgroundColor = bg
 
         let config = WKWebViewConfiguration()
