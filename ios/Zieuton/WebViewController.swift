@@ -1216,13 +1216,28 @@ final class MetaViewController: UIViewController {
             }
           }, true);
           var START = __START__, CREATE = __CREATE__;
+          // FOU-144 (build 32, iPhone du 4 déc.) : un écran devenu transparent (opacité presque nulle ou caché) ne compte pas, même
+          // s'il est encore posé par-dessus : Instagram laisse l'ancien écran en place pendant sa transition vers le code WhatsApp.
+          var ghost = function (el) {
+            for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+              var cs = getComputedStyle(e);
+              if (parseFloat(cs.opacity) < 0.1 || cs.visibility === 'hidden') return true;
+            }
+            return false;
+          };
           var vis = function (el) {
             var r = el.getBoundingClientRect();
             if (r.width <= 0 || r.height <= 0) return false;
             var x = r.left + r.width / 2, y = r.top + r.height / 2;
             if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
-            var top = document.elementFromPoint(x, y);
-            return !!top && (top === el || el.contains(top) || top.contains(el));
+            if (ghost(el)) return false;
+            var tops = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
+            for (var i = 0; i < tops.length; i++) {
+              var top = tops[i];
+              if (!top || ghost(top)) continue;
+              return top === el || el.contains(top) || top.contains(el);
+            }
+            return false;
           };
           var has = function (names) {
             if (!names.length) return false;
@@ -2991,7 +3006,10 @@ final class MetaViewController: UIViewController {
         // Connexion finie (mot de passe, puis code s'il y en a un) : Zieuton prévient de l'alerte d'Instagram avant qu'elle arrive.
         if login { sawLogin = true }
         // FOU-144 (iPhone, 3 déc.) : jamais par-dessus le captcha ou la page de redirection (l'alerte cachait la case à cocher).
-        if sawLogin, !loginAlertShown, !login, code.isEmpty, captcha.isEmpty, !webView.isLoading,
+        // Build 32 (iPhone du 4 déc., 0:53) : entre la connexion et le captcha, la page n'était encore rien de reconnu, et l'alerte
+        // partait quand même, puis restait par-dessus le captcha. Elle attend maintenant un vrai écran de l'export (ou « Créer »).
+        let exportScreen = createVisible || now.timeIntervalSince(seenScreen) < 1.6
+        if sawLogin, !loginAlertShown, !login, code.isEmpty, captcha.isEmpty, exportScreen, !webView.isLoading,
            now.timeIntervalSince(seenLogin) > 1.5, now.timeIntervalSince(seenCode) > 1.5, now.timeIntervalSince(seenCaptcha) > 1.5 {
             loginAlertShown = true
             showLoginAlert()

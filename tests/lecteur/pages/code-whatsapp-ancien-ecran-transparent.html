@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<!-- FOU-144 (build 32, iPhone du 4 déc. 2026, 17 h 05, de 1:05 à 1:12) : la page du code WhatsApp est déjà à l'écran, mais le
+     bandeau dit encore « Touche Créer une exportation » pendant ~7 s. Hypothèse reconstituée : l'ancien écran (accueil de
+     l'export) reste posé par-dessus, devenu transparent, le temps qu'Instagram termine sa transition. Le build 32 le croyait
+     visible (il est le premier sous le doigt) et ne voyait plus la case du code. Numéro fictif. -->
+<style>
+body { margin: 0; font: 16px system-ui; padding: 16px; }
+.c { position: relative; height: 60px; } .c input { width: 100%; height: 56px; } .c span { position: absolute; left: 8px; top: 4px; font-size: 12px; }
+#ancien { position: fixed; inset: 0; background: #fff; opacity: 0; z-index: 10; padding: 16px; }
+</style>
+<body>
+<div><span>Victor F. • Instagram</span></div><h2>Consulter vos messages WhatsApp</h2>
+<p>Entrez le code que nous avons envoyé sur votre compte WhatsApp : +33 ** ** ** 80.</p>
+<div class="c"><input type="text" autocomplete="off" dir="ltr"><span>Code</span></div>
+<div><a href="#">Recevoir un nouveau code</a></div>
+<label><input type="checkbox" checked> Faire confiance à cet appareil et ignorer cette étape à partir de maintenant</label>
+<button style="width:100%">Continuer</button>
+<div id="ancien"><h2>Exporter vos informations</h2><p>Vous pouvez exporter une copie de vos informations.</p>
+<button style="width:100%;height:48px">Créer une exportation</button><p>Activité en cours</p></div>
+</body>
