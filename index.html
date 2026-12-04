@@ -283,6 +283,8 @@ if (!window.ZYEUTO_APP) {
   .st-page { --grp: #ffffff; position: fixed; inset: 0; z-index: 19; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
     transform: translateX(100%); transition: transform .32s cubic-bezier(.3,.9,.3,1); }
   .st-page.open { transform: none; }
+  /* Clavier ouvert dans une page de réglages : iOS fait glisser toute la vue et montrait l'accueil entre la page et le clavier. */
+  body:has(.st-page.open :is(input, textarea):focus) .wrap { visibility: hidden; }
   .st-in { max-width: 600px; margin: 0 auto; padding: max(10px, env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px)); }
   .st-page { --coral: #d9604a; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .st-page { --coral: #f39a85; } }
@@ -2832,6 +2834,8 @@ if (!window.ZYEUTO_APP) {
   html.bbx .imp-ic { background: #E4DBFB; } html.bbx .imp-ic svg { stroke: #5B45B0; }
   html.bbx .imp-bars i { background: rgb(127 103 207 / .25); } html.bbx .imp-bars i.on { background: var(--cat-notback); }
   html.bbx .imp-go { background: var(--surface-2); }
+  /* Sous-titre « 3 imports · il y a 4 j » : couleur du thème, sinon il est illisible en sombre. */
+  html.bbx .imp-t small { color: var(--muted); }
 
   /* ---------- Pages plein écran (listes, réglages, imports) ---------- */
   html.bbx .st-page { --grp: var(--surface); --coral: var(--link); --st-ic-bg: #E4DBFB; --st-ic-ink: #5B45B0; --ring: #F2A8C6; background: var(--bg); }
@@ -4544,7 +4548,16 @@ function renderAcct() {
   $("acct-del-row").hidden = !delOk || !$("acct-del-confirm").hidden;
   if (!delOk) $("acct-del-confirm").hidden = true;
   $("acct-del-t").textContent = `Supprimer le compte de ${acctName(curAcct())}`;
-  $("acct-add-s").textContent = "Pour un ami, avec son propre Plus dès 1,99 €";
+  // Prix d'Apple (le dernier reçu), jamais écrit en dur : la devise et le montant changent selon le pays.
+  const from = addedAcctPrice();
+  $("acct-add-s").textContent = "Pour un ami, avec son propre Plus" + (from ? ` dès ${from}` : "");
+}
+// Le moins cher des abonnements au mois des comptes 2 et 3, tel qu'Apple l'a donné ; "" si on ne le connaît pas encore.
+function addedAcctPrice() {
+  const known = prefs.plusPrices || {}, num = (t) => parseFloat(String(t).replace(/[^0-9,.]/g, "").replace(",", "."));
+  const prices = [2, 3].map((n) => known[`fr.zyeuto.plus${n}.mois`]).filter((t) => t && !isNaN(num(t)));
+  prices.sort((a, b) => num(a) - num(b));
+  return prices[0] || "";
 }
 
 // ---------- Affichage ----------
@@ -5486,6 +5499,8 @@ $("acct-add").addEventListener("click", () => {
   $("acct-add").hidden = true; $("acct-new").hidden = false;
   acctNewCheck();
   (curName ? $("acct-new-name") : $("acct-new-me")).focus();
+  // Le formulaire s'ouvre plus bas que la ligne touchée : on l'amène à l'écran une fois le clavier sorti, sinon on croit que rien ne se passe.
+  setTimeout(() => $("acct-new").scrollIntoView({ block: "center", behavior: "smooth" }), 400);
 });
 for (const id of ["acct-new-me", "acct-new-name"]) {
   $(id).addEventListener("input", acctNewCheck);
@@ -6333,11 +6348,11 @@ const IG_SHOTS = [
   { img: "ig-07", why: "Pour valider ton choix.", t: `Touche ${igc("Enregistrer")}`, tip: "Tout en bas de la liste." },
   { img: "ig-08", why: "Par défaut, Instagram ne donne que la dernière année.", t: `Touche ${igc("Période")}`,
     appTip: "Instagram met « Année dernière » : on change pour avoir tout le monde." },
-  { img: "ig-09", why: "Avec la liste complète, l'app ne prend pas un ancien abonné pour un départ.", t: `Choisis ${igc("Depuis le début")}, puis ${igc("Enregistrer")}`,
+  { img: "ig-09", why: "Avec la liste complète, l'app ne prend pas un ancien abonné pour un départ.", t: `Choisis <span style="white-space:nowrap">${igc("Depuis le début")},</span> puis ${igc("Enregistrer")}`,
     appTip: "Pas « Année dernière » : il manquerait tes plus anciens abonnés." },
   { img: "ig-10", why: "Par défaut, c'est HTML, fait pour être lu par toi. L'app, elle, lit le JSON.", t: `Touche ${igc("Format")}`,
     appTip: "Instagram met HTML : on change pour JSON." },
-  { img: "ig-11", why: "C'est le format que l'app sait lire.", t: `Choisis ${igc("JSON")}, puis ${igc("Enregistrer")}`,
+  { img: "ig-11", why: "C'est le format que l'app sait lire.", t: `Choisis <span style="white-space:nowrap">${igc("JSON")},</span> puis ${igc("Enregistrer")}`,
     appTip: "Pas HTML : JSON est le seul format que Zieuton sait lire." },
   { img: "ig-12", why: "Instagram prépare ta liste et te prévient par e-mail quand elle est prête.", t: `Touche ${igc("Commencer l'exportation")}`, tip: "Instagram peut te redemander ton mot de passe : tu le tapes chez lui, jamais ici.",
     // FOU-137 (simulateur, 30 nov.) : sans adresse e-mail dans « Avertir », Instagram grise ce bouton.
@@ -6976,7 +6991,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-03-1508";
+const BUILD = "2026-12-04-1803";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7190,7 +7205,7 @@ function openPlus(why) {
       ? "Ta mise à jour gratuite du mois est déjà faite. Avec Plus, pas besoin d'attendre."
       : "C'est gratuit pour commencer. Ensuite, une mise à jour par mois, ou illimité avec Plus.";
   // Plusieurs comptes sur ce téléphone : chacun prend son propre Plus. Un compte ajouté n'a pas de version gratuite.
-  if (guestAcct()) $("plus-why").textContent = `${acctMe(curAcct()).name ? "Le compte de " + acctMe(curAcct()).name : "Ce compte"} n'a pas la version gratuite : elle est déjà prise par ${acctName(accts().find((a) => a.id === freeAcctId()))} sur ce téléphone. Il lui faut son propre Zieuton Plus dès le 1er import. Ensuite, c'est illimité.`;
+  if (guestAcct()) $("plus-why").textContent = `${acctMe(curAcct()).name ? "Le compte de " + acctMe(curAcct()).name : "Ce compte"} n'a pas la version gratuite : elle est déjà prise par ${acctName(accts().find((a) => a.id === freeAcctId()))} sur ce téléphone. Il lui faut son propre Zieuton Plus dès le 1er import. Ensuite, c'est illimité.`;
   else if (accts().length > 1) $("plus-why").textContent += ` Ce Plus est pour le compte de ${acctName(curAcct())} seulement.`;
   plusArt($("plus-art"), $("plus-hero"));
   // Repli sans image : ton bonhomme tel qu'il sera avec Plus, en or.

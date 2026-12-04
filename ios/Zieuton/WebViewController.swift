@@ -726,8 +726,8 @@ extension WebViewController: WKScriptMessageHandler {
                 let result = await store.buy(body["id"] as? String ?? "")
                 self?.sendPlus(result)
             case "restore":
-                let found = await store.restore()
-                self?.sendPlus(found ? "restored" : "none")
+                // "cancel" : la personne a fermé la fenêtre d'Apple, rien n'a été vérifié (pas de « Aucun achat trouvé »).
+                self?.sendPlus(await store.restore())
             case "manage":
                 if let scene = self?.view.window?.windowScene {
                     try? await AppStore.showManageSubscriptions(in: scene)
@@ -5176,10 +5176,19 @@ final class PlusStore {
         }
     }
 
-    func restore() async -> Bool {
-        try? await AppStore.sync()
+    /// "restored" si un Plus est trouvé, "none" sinon, "cancel" si la personne ferme la fenêtre d'Apple sans se connecter.
+    func restore() async -> String {
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            await refresh()
+            return bySlot.isEmpty ? "cancel" : "restored"
+        } catch {
+            // Pas de réseau ou App Store indisponible : on regarde quand même les achats déjà connus du téléphone.
+            NSLog("Zieuton Plus : restauration impossible (%@)", String(describing: error))
+        }
         await refresh()
-        return !bySlot.isEmpty
+        return bySlot.isEmpty ? "none" : "restored"
     }
 
     /// L'état en JSON pour la page : acheté ou non, et les prix affichés par l'App Store.
