@@ -244,6 +244,9 @@ if (!window.ZYEUTO_APP) {
     background: var(--ink); color: var(--bg); border-radius: 12px; padding: 11px 14px; display: flex; align-items: center; gap: 12px; font-size: 14px; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
   .toast span { flex: 1; }
   .toast button { font: 600 14px var(--font); color: var(--toast-link); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+  /* Test du 5 déc. : « Annuler » (27 pt) et « Un souci ? » (22 pt) étaient petits pour un doigt. Zone de toucher agrandie, sans changer l'apparence. */
+  .toast button, .wk-redo { position: relative; }
+  .toast button::after, .wk-redo::after { content: ""; position: absolute; inset: -10px -8px; }
 
   .sheet-bg { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / .5); display: flex; align-items: flex-end; justify-content: center; }
   .sheet {
@@ -3524,8 +3527,8 @@ if (!window.ZYEUTO_APP) {
         <button class="st-row" id="acct-add" type="button"><span class="st-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="st-t"><b>Ajouter un compte</b><small id="acct-add-s"></small></span><span class="st-go" aria-hidden="true">›</span></button>
         <div class="st-confirm" id="acct-new" hidden>
           <p id="acct-new-p">Chaque compte a son prénom, pour savoir chez qui on est.</p>
-          <input class="acct-new-in" id="acct-new-me" type="text" maxlength="24" placeholder="Ton prénom (compte 1)" autocomplete="given-name" enterkeyhint="next">
-          <input class="acct-new-in" id="acct-new-name" type="text" maxlength="24" placeholder="Son prénom" autocomplete="off" enterkeyhint="done">
+          <input class="acct-new-in" id="acct-new-me" type="text" aria-label="Ton prénom (compte 1)" maxlength="24" placeholder="Ton prénom (compte 1)" autocomplete="given-name" enterkeyhint="next">
+          <input class="acct-new-in" id="acct-new-name" type="text" aria-label="Prénom de la personne du nouveau compte" maxlength="24" placeholder="Son prénom" autocomplete="off" enterkeyhint="done">
           <div class="row"><button class="btn primary" id="acct-new-yes" type="button" disabled>Ajouter</button><button class="btn ghost" id="acct-new-no" type="button">Annuler</button></div>
         </div>
         <div id="acct-del-row" class="no-demo" hidden><button class="st-row danger" id="acct-del" type="button"><span class="st-ic warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></span><span class="st-t"><b id="acct-del-t">Supprimer ce compte</b><small>Son historique est effacé de ce téléphone</small></span></button></div>
@@ -7009,7 +7012,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-05-1609";
+const BUILD = "2026-12-05-1616";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
