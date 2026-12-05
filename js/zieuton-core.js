@@ -119,12 +119,24 @@ async function readExport(files) {
   // Build 23 (21 nov., 16 h 20) : l'heure « DOS » d'un .zip n'a pas de fuseau horaire (lue ici comme heure du téléphone, elle
   // peut être décalée de plusieurs heures). exact : toutes les listes d'abonnés portent une heure UTC exacte.
   let exact = null;
+  // Test du 5 déc. : deux exports choisis ensemble (deux .zip, ou un .zip et des .json) étaient fusionnés en une seule liste,
+  // datée du plus récent : un compte parti entre les deux comptait encore comme abonné. Un import = un seul export.
+  const kinds = [];
   for (const file of files) {
     const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-    const isZip = head[0] === 0x50 && head[1] === 0x4b;
+    kinds.push(head[0] === 0x50 && head[1] === 0x4b);
+  }
+  const zips = kinds.filter(Boolean).length;
+  const jsonNames = files.filter((f, i) => !kinds[i]).map((f) => f.name.toLowerCase());
+  const oneExport = "Un seul export à la fois : choisis un seul .zip, ou les fichiers .json d'un même export.";
+  if (zips > 1 || new Set(jsonNames).size !== jsonNames.length) throw new Error(oneExport);
+  for (const [i, file] of files.entries()) {
+    const isZip = kinds[i];
     if (isZip) {
       const all = await listZip(file);
       const entries = all.filter((e) => FOLLOWERS_RE.test(e.name));
+      // Un .json qui reprend un fichier déjà dans le .zip (même nom) vient forcément d'un autre export.
+      if (all.some((e) => jsonNames.includes(e.name.split("/").pop().toLowerCase()))) throw new Error(oneExport);
       if (!entries.length) {
         if (zipNames.some((n) => /followers_1\.html$/.test(n))) throw new Error("Cet export est au format HTML. Refais-le en choisissant JSON.");
         throw new Error("Aucune liste d'abonnés dans ce .zip. Vérifie que tu as coché « Followers et suivi(e)s ».");
