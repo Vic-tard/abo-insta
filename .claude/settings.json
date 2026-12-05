@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git push origin claude/*)",
+      "Bash(git push -u origin claude/*)",
+      "Bash(git push origin HEAD:claude/*)",
+      "Bash(git push origin *:claude/*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(npm test)",
+      "Bash(npm run *)",
+      "Bash(node scripts/*)",
+      "Bash(xcrun simctl *)",
+      "Bash(xcodebuild *)"
+    ],
+    "deny": [
+      "Bash(git push origin main*)",
+      "Bash(git push origin *:main*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push origin --force*)",
+      "Bash(gh pr merge:*)"
+    ]
+  }
+}
