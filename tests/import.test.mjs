@@ -278,3 +278,17 @@ test("heure du .zip : exacte seulement avec le champ UTC, et c'est elle qui date
   const mixed = await core.readExport([await zipOf(names("a", 0, 20), { date: JAN, utc: JAN }), jsonFile(followersJson(names("b", 0, 5)), "followers_2.json", MAR)]);
   assert.equal(mixed.exact, false);
 });
+
+// Test du 5 déc. : deux exports choisis ensemble étaient fusionnés (un compte parti entre les deux restait « abonné »).
+test("un seul export à la fois : deux .zip, ou un .json déjà dans le .zip, sont refusés", async () => {
+  const core = loadCore();
+  const msg = /Un seul export à la fois/;
+  await assert.rejects(core.readExport([await zipOf(names("a", 0, 20), { date: JAN }), await zipOf(names("a", 0, 15), { date: FEB })]), msg);
+  await assert.rejects(core.readExport([await zipOf(names("a", 0, 20), { date: JAN }), jsonFile(followersJson(names("a", 0, 15)), "followers_1.json", FEB)]), msg);
+  await assert.rejects(core.readExport([jsonFile(followersJson(names("a", 0, 20)), "followers_1.json", JAN), jsonFile(followersJson(names("a", 0, 15)), "followers_1.json", FEB)]), msg);
+  // Toujours permis : les fichiers d'un même export (followers_1 + followers_2 + following), même à côté de son .zip.
+  const ok = await core.readExport([jsonFile(followersJson(names("a", 0, 20)), "followers_1.json", JAN), jsonFile(followersJson(names("b", 0, 5)), "followers_2.json", JAN)]);
+  assert.equal(Object.keys(ok.followers).length, 25);
+  const mixed = await core.readExport([await zipOf(names("a", 0, 20), { date: JAN }), jsonFile(followersJson(names("b", 0, 5)), "followers_2.json", MAR)]);
+  assert.equal(Object.keys(mixed.followers).length, 25);
+});
