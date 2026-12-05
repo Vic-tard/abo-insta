@@ -44,6 +44,9 @@ async function withImports(page, mins = 20, extra = {}) {
     for (let i = 0; i < 300; i++) followers["ami" + i] = 1700000000 + i;
     pending = { followers, following: null, date: new Date(Date.now() - 120 * 60000), dated: true, exact: true, source: "export.zip" };
     await commit(pending.date.toISOString());
+    // L'écran « premier import » s'ouvre 1,4 s après l'import (setTimeout dans commit) : on attend qu'il soit là avant de le fermer,
+    // sinon il réapparaît au milieu du test et intercepte les clics (échec instable vu le 4 déc.).
+    await new Promise((ok) => { const t0 = Date.now(); (function wait() { if (!document.getElementById("first").hidden || Date.now() - t0 > 3000) ok(); else setTimeout(wait, 50); })(); });
     document.getElementById("first").hidden = true;
     Object.assign(prefs, { requestedAt: new Date(Date.now() - m * 60000).toISOString(), lastImportAt: new Date(Date.now() - 119 * 60000).toISOString() }, x);
     savePrefs(); window.__sent.length = 0; renderAll();
