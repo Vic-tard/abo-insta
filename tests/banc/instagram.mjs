@@ -15,10 +15,8 @@ export const VARIANTES = {
   // V3 : la liste directement dans la page, défilée : « Créer une exportation » est hors de l'écran.
   V3: { lang: "fr", bloc: true, invisibles: true, fenetre: false, defilee: true },
   // V4 : la date écrite en lettres (« 30 nov. 2026 »), hypothèse : jamais observée sur iPhone, où Instagram écrit « 30/11/2026 ».
-  // Limite connue (FOU-148) : la coque ne lit « Expire le » qu'en chiffres. Un fichier « Expire le 4 déc. 2026 » n'est jamais compté :
-  // jamais « prêt » à tort, mais jamais « prêt » du tout, et la carte dit « je n'ai pas pu lire ta liste ». Cas marqués « à faire ».
-  V4: { lang: "fr", bloc: true, invisibles: false, fenetre: true, lettres: true,
-    limite: { ids: ["E19", "E20", "E20b", "E21", "E23"], raison: "FOU-148 : « Expire le » écrit en lettres pas lu par la coque" } },
+  // FOU-148 : la coque lit aussi « Expire le 4 déc. 2026 » (mois en lettres) ; plus de limite connue.
+  V4: { lang: "fr", bloc: true, invisibles: false, fenetre: true, lettres: true },
   // V5 : structure inconnue : les dates dans une colonne, tous les boutons dans une autre. Impossible de savoir quel bouton va
   // avec quelle date : la lecture doit rester prudente (jamais « prêt » ni date attribuée), pas forcément tout lire.
   V5: { lang: "fr", inconnue: true },

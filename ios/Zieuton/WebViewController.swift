@@ -3866,6 +3866,8 @@ struct ReadyProof: Equatable {
             .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "·•|")))
             .map { $0.trimmingCharacters(in: edges) }
             .filter { w in !w.isEmpty && !noise.contains(w) && !w.unicodeScalars.allSatisfy { numeric.contains($0) } }
+            // FOU-148 : un mois écrit en lettres (« 30 nov. », « 4 déc. ») fait partie de la date, pas de l'empreinte.
+            .filter { monthNumber($0.trimmingCharacters(in: CharacterSet(charactersIn: "."))) == nil }
         guard words.count >= 2 else { return nil }
         return words.joined(separator: " ")
     }
@@ -3881,13 +3883,43 @@ struct ReadyProof: Equatable {
     static let keepDays = 4
 
     /// Vidéo iPhone du 18 nov. : une ligne prête dit « Expire le 22/11/2026 », jamais le jour de la demande.
-    /// La date d'expiration écrite sur la ligne (jour/mois/année en chiffres seulement), nil sinon.
+    /// La date d'expiration écrite sur la ligne, nil sinon : en chiffres (« 22/11/2026 ») ou, FOU-148, avec le mois en lettres
+    /// (« 4 déc. 2026 », « 4 décembre 2026 », « Dec 4, 2026 »). Un mois inconnu n'est jamais deviné.
     static func expiry(_ row: String, calendar: Calendar = .current) -> Date? {
         let t = row.lowercased()
-        guard let r = t.range(of: "(?:expire le|expires on|expires)\\s+([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", options: .regularExpression) else { return nil }
-        let nums = t[r].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard nums.count == 3 else { return nil }
-        return calendar.date(from: DateComponents(year: nums[2], month: nums[1], day: nums[0], hour: 12))
+        if let r = t.range(of: "(?:expire le|expires on|expires)\\s+([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", options: .regularExpression) {
+            let nums = t[r].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            guard nums.count == 3 else { return nil }
+            return calendar.date(from: DateComponents(year: nums[2], month: nums[1], day: nums[0], hour: 12))
+        }
+        let ns = t as NSString
+        // « expire le 4 déc. 2026 » / « expires on 4 dec 2026 »
+        if let re = try? NSRegularExpression(pattern: "(?:expire le|expires on|expires)\\s+([0-9]{1,2})\\s+([\\p{L}]+)\\.?\\s+([0-9]{4})"),
+           let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)),
+           let day = Int(ns.substring(with: m.range(at: 1))), let month = monthNumber(ns.substring(with: m.range(at: 2))),
+           let year = Int(ns.substring(with: m.range(at: 3))) {
+            return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+        }
+        // « expires on dec 4, 2026 »
+        if let re = try? NSRegularExpression(pattern: "(?:expires on|expires)\\s+([\\p{L}]+)\\.?\\s+([0-9]{1,2}),?\\s+([0-9]{4})"),
+           let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)),
+           let month = monthNumber(ns.substring(with: m.range(at: 1))), let day = Int(ns.substring(with: m.range(at: 2))),
+           let year = Int(ns.substring(with: m.range(at: 3))) {
+            return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+        }
+        return nil
+    }
+
+    /// Numéro du mois écrit en lettres (français ou anglais, abrégé ou complet), nil si inconnu.
+    static func monthNumber(_ word: String) -> Int? {
+        let w = word.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "fr_FR"))
+        let months: [(Int, [String])] = [
+            (1, ["janv", "janvier", "jan", "january"]), (2, ["fevr", "fevrier", "fev", "feb", "february"]), (3, ["mars", "mar", "march"]),
+            (4, ["avr", "avril", "apr", "april"]), (5, ["mai", "may"]), (6, ["juin", "jun", "june"]), (7, ["juil", "juillet", "jul", "july"]),
+            (8, ["aout", "aug", "august"]), (9, ["sept", "septembre", "sep", "september"]), (10, ["oct", "octobre", "october"]),
+            (11, ["nov", "novembre", "november"]), (12, ["dec", "decembre", "december"]),
+        ]
+        return months.first { $0.1.contains(w) }?.0
     }
 
     /// Une ligne prête qui PEUT être le fichier de la demande du jour `day` :
