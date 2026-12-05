@@ -547,3 +547,11 @@ test("FOU-137 : toucher l'adresse dans « Avertir » n'envoie que « @ » (le ba
   assert.ok(taps.length >= 1);
   assert.ok(taps.every((t) => t === "@"), JSON.stringify(taps));
 });
+
+test("FOU-144 (build 32, 4 déc.) : l'ancien écran resté transparent par-dessus le code WhatsApp ne compte pas", async () => {
+  const s = await stateOf("code-whatsapp-ancien-ecran-transparent.html");
+  assert.equal(s.code, "whatsapp");
+  assert.equal(s.create, false);
+  assert.equal(s.screen, "");
+  assert.equal(s.captcha, "");
+});

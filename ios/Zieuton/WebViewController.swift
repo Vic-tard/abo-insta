@@ -61,10 +61,10 @@ final class WebViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Même fond que la page, en clair comme en sombre : pas de flash à l'ouverture.
+        // Même fond que la page (et l'écran de lancement), en clair comme en sombre : pas de flash à l'ouverture.
         let bg = UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(red: 0x16 / 255, green: 0x11 / 255, blue: 0x12 / 255, alpha: 1)
-            : UIColor(red: 0xfa / 255, green: 0xf5 / 255, blue: 0xf5 / 255, alpha: 1) }
+            ? UIColor(red: 0x23 / 255, green: 0x11 / 255, blue: 0x1b / 255, alpha: 1)
+            : UIColor(red: 0xf8 / 255, green: 0xd7 / 255, blue: 0xe2 / 255, alpha: 1) }
         view.backgroundColor = bg
 
         let config = WKWebViewConfiguration()
@@ -726,8 +726,8 @@ extension WebViewController: WKScriptMessageHandler {
                 let result = await store.buy(body["id"] as? String ?? "")
                 self?.sendPlus(result)
             case "restore":
-                let found = await store.restore()
-                self?.sendPlus(found ? "restored" : "none")
+                // "cancel" : la personne a fermé la fenêtre d'Apple, rien n'a été vérifié (pas de « Aucun achat trouvé »).
+                self?.sendPlus(await store.restore())
             case "manage":
                 if let scene = self?.view.window?.windowScene {
                     try? await AppStore.showManageSubscriptions(in: scene)
@@ -1216,13 +1216,28 @@ final class MetaViewController: UIViewController {
             }
           }, true);
           var START = __START__, CREATE = __CREATE__;
+          // FOU-144 (build 32, iPhone du 4 déc.) : un écran devenu transparent (opacité presque nulle ou caché) ne compte pas, même
+          // s'il est encore posé par-dessus : Instagram laisse l'ancien écran en place pendant sa transition vers le code WhatsApp.
+          var ghost = function (el) {
+            for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+              var cs = getComputedStyle(e);
+              if (parseFloat(cs.opacity) < 0.1 || cs.visibility === 'hidden') return true;
+            }
+            return false;
+          };
           var vis = function (el) {
             var r = el.getBoundingClientRect();
             if (r.width <= 0 || r.height <= 0) return false;
             var x = r.left + r.width / 2, y = r.top + r.height / 2;
             if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
-            var top = document.elementFromPoint(x, y);
-            return !!top && (top === el || el.contains(top) || top.contains(el));
+            if (ghost(el)) return false;
+            var tops = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
+            for (var i = 0; i < tops.length; i++) {
+              var top = tops[i];
+              if (!top || ghost(top)) continue;
+              return top === el || el.contains(top) || top.contains(el);
+            }
+            return false;
           };
           var has = function (names) {
             if (!names.length) return false;
@@ -2540,8 +2555,10 @@ final class MetaViewController: UIViewController {
                 return Step(verb: "Pas encore vue :", target: "vérifie son état",
                             tip: "Ne la refais pas : touche ce bandeau, j'ouvre la liste.")
             }
-            return Step(verb: "Bien joué !", target: "Instagram enregistre…",
-                        tip: "Je vérifie qu'elle est dans la liste.")
+            // Test du 4 déc. (simulateur) : juste après « Commencer l'exportation », Instagram peut redemander le mot de passe ;
+            // ce bandeau s'affiche alors un instant avant que la feuille soit reconnue. Il ne crie donc pas victoire trop tôt.
+            return Step(verb: "C'est parti :", target: "Instagram enregistre…",
+                        tip: "Mot de passe redemandé ? Tape-le chez Instagram, puis je vérifie.")
         }
         if !requesting, !downloading { return getStep(getBanner) }
         if sideScreen == "notify" {
@@ -2991,7 +3008,10 @@ final class MetaViewController: UIViewController {
         // Connexion finie (mot de passe, puis code s'il y en a un) : Zieuton prévient de l'alerte d'Instagram avant qu'elle arrive.
         if login { sawLogin = true }
         // FOU-144 (iPhone, 3 déc.) : jamais par-dessus le captcha ou la page de redirection (l'alerte cachait la case à cocher).
-        if sawLogin, !loginAlertShown, !login, code.isEmpty, captcha.isEmpty, !webView.isLoading,
+        // Build 32 (iPhone du 4 déc., 0:53) : entre la connexion et le captcha, la page n'était encore rien de reconnu, et l'alerte
+        // partait quand même, puis restait par-dessus le captcha. Elle attend maintenant un vrai écran de l'export (ou « Créer »).
+        let exportScreen = createVisible || now.timeIntervalSince(seenScreen) < 1.6
+        if sawLogin, !loginAlertShown, !login, code.isEmpty, captcha.isEmpty, exportScreen, !webView.isLoading,
            now.timeIntervalSince(seenLogin) > 1.5, now.timeIntervalSince(seenCode) > 1.5, now.timeIntervalSince(seenCaptcha) > 1.5 {
             loginAlertShown = true
             showLoginAlert()
@@ -3848,6 +3868,8 @@ struct ReadyProof: Equatable {
             .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "·•|")))
             .map { $0.trimmingCharacters(in: edges) }
             .filter { w in !w.isEmpty && !noise.contains(w) && !w.unicodeScalars.allSatisfy { numeric.contains($0) } }
+            // FOU-148 : un mois écrit en lettres (« 30 nov. », « 4 déc. ») fait partie de la date, pas de l'empreinte.
+            .filter { monthNumber($0.trimmingCharacters(in: CharacterSet(charactersIn: "."))) == nil }
         guard words.count >= 2 else { return nil }
         return words.joined(separator: " ")
     }
@@ -3863,13 +3885,43 @@ struct ReadyProof: Equatable {
     static let keepDays = 4
 
     /// Vidéo iPhone du 18 nov. : une ligne prête dit « Expire le 22/11/2026 », jamais le jour de la demande.
-    /// La date d'expiration écrite sur la ligne (jour/mois/année en chiffres seulement), nil sinon.
+    /// La date d'expiration écrite sur la ligne, nil sinon : en chiffres (« 22/11/2026 ») ou, FOU-148, avec le mois en lettres
+    /// (« 4 déc. 2026 », « 4 décembre 2026 », « Dec 4, 2026 »). Un mois inconnu n'est jamais deviné.
     static func expiry(_ row: String, calendar: Calendar = .current) -> Date? {
         let t = row.lowercased()
-        guard let r = t.range(of: "(?:expire le|expires on|expires)\\s+([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", options: .regularExpression) else { return nil }
-        let nums = t[r].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard nums.count == 3 else { return nil }
-        return calendar.date(from: DateComponents(year: nums[2], month: nums[1], day: nums[0], hour: 12))
+        if let r = t.range(of: "(?:expire le|expires on|expires)\\s+([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", options: .regularExpression) {
+            let nums = t[r].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            guard nums.count == 3 else { return nil }
+            return calendar.date(from: DateComponents(year: nums[2], month: nums[1], day: nums[0], hour: 12))
+        }
+        let ns = t as NSString
+        // « expire le 4 déc. 2026 » / « expires on 4 dec 2026 »
+        if let re = try? NSRegularExpression(pattern: "(?:expire le|expires on|expires)\\s+([0-9]{1,2})\\s+([\\p{L}]+)\\.?\\s+([0-9]{4})"),
+           let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)),
+           let day = Int(ns.substring(with: m.range(at: 1))), let month = monthNumber(ns.substring(with: m.range(at: 2))),
+           let year = Int(ns.substring(with: m.range(at: 3))) {
+            return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+        }
+        // « expires on dec 4, 2026 »
+        if let re = try? NSRegularExpression(pattern: "(?:expires on|expires)\\s+([\\p{L}]+)\\.?\\s+([0-9]{1,2}),?\\s+([0-9]{4})"),
+           let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)),
+           let month = monthNumber(ns.substring(with: m.range(at: 1))), let day = Int(ns.substring(with: m.range(at: 2))),
+           let year = Int(ns.substring(with: m.range(at: 3))) {
+            return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+        }
+        return nil
+    }
+
+    /// Numéro du mois écrit en lettres (français ou anglais, abrégé ou complet), nil si inconnu.
+    static func monthNumber(_ word: String) -> Int? {
+        let w = word.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "fr_FR"))
+        let months: [(Int, [String])] = [
+            (1, ["janv", "janvier", "jan", "january"]), (2, ["fevr", "fevrier", "fev", "feb", "february"]), (3, ["mars", "mar", "march"]),
+            (4, ["avr", "avril", "apr", "april"]), (5, ["mai", "may"]), (6, ["juin", "jun", "june"]), (7, ["juil", "juillet", "jul", "july"]),
+            (8, ["aout", "aug", "august"]), (9, ["sept", "septembre", "sep", "september"]), (10, ["oct", "octobre", "october"]),
+            (11, ["nov", "novembre", "november"]), (12, ["dec", "decembre", "december"]),
+        ]
+        return months.first { $0.1.contains(w) }?.0
     }
 
     /// Une ligne prête qui PEUT être le fichier de la demande du jour `day` :
@@ -5158,10 +5210,19 @@ final class PlusStore {
         }
     }
 
-    func restore() async -> Bool {
-        try? await AppStore.sync()
+    /// "restored" si un Plus est trouvé, "none" sinon, "cancel" si la personne ferme la fenêtre d'Apple sans se connecter.
+    func restore() async -> String {
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            await refresh()
+            return bySlot.isEmpty ? "cancel" : "restored"
+        } catch {
+            // Pas de réseau ou App Store indisponible : on regarde quand même les achats déjà connus du téléphone.
+            NSLog("Zieuton Plus : restauration impossible (%@)", String(describing: error))
+        }
         await refresh()
-        return !bySlot.isEmpty
+        return bySlot.isEmpty ? "none" : "restored"
     }
 
     /// L'état en JSON pour la page : acheté ou non, et les prix affichés par l'App Store.
