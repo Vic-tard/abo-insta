@@ -315,3 +315,11 @@ test("build 27 : texte lu au journal, pseudo masqué, demande déjà vue qui res
   assert.match(w, /proof\.alreadyPending && \(rowsFresh \|\| pendingSeen\)/);
 });
 
+
+// FOU-128 (5 déc.) : la fin d'un abonnement n'arrive pas par Transaction.updates. La coque relit les achats à chaque retour
+// dans l'app, sinon Plus restait actif tant que l'app n'était pas relancée.
+test("Zieuton Plus : les achats sont relus à chaque retour dans l'app", () => {
+  const fg = web.match(/willEnterForegroundNotification,[\s\S]*?\n {8}\}/);
+  assert.ok(fg, "observateur de retour au premier plan introuvable");
+  assert.match(fg[0], /PlusStore\.shared\.refresh\(\)/);
+});

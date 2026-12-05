@@ -1,0 +1,120 @@
+// FOU-128 (5 déc., avant le build final) : la limite gratuite et Plus, scénario par scénario, sans iPhone.
+// Gratuit = 2 imports puis 1 mise à jour par mois ; un compte ajouté n'a pas de version gratuite ; chaque compte a son Plus ;
+// la fin d'un abonnement remet la limite ; une restauration ne donne pas le Plus d'un autre compte.
+// Ouvre index.html dans Chromium (Playwright) comme dans l'app iPhone. Lancer : npm run test:lecteur.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+async function app() {
+  const page = await browser.newPage({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  page.errors = [];
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  await page.addInitScript(() => {
+    window.ZYEUTO_APP = { version: 13, embedded: true };
+    window.__sent = [];
+    window.webkit = { messageHandlers: { zyeuto: { postMessage: (m) => window.__sent.push(m) } } };
+    localStorage.setItem("abo-prefs", JSON.stringify({ welcomed: true, demoTourDone: true, me: { name: "Victor" } }));
+  });
+  await page.goto("file://" + root + "index.html");
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  await page.evaluate(() => { document.getElementById("first").hidden = true; });
+  return page;
+}
+// Un import d'export (k = numéro, base = préfixe des abonnés pour changer de compte Instagram).
+const imp = (page, k, base = "vic") => page.evaluate(async ([k, base]) => {
+  const followers = {};
+  for (let i = 0; i < 300 - k * 5; i++) followers[base + i] = 1700000000 + i;
+  const date = new Date(Date.now() - (10 - k) * 3600e3);
+  pending = { followers, following: null, date, dated: true, exact: true, source: "export.zip" };
+  await commit(date.toISOString());
+  delete prefs.importAsk; savePrefs(); renderAll(); document.getElementById("ia")?.remove();
+  return { n: state.snapshots.length, plus: !$("plus").hidden, waiting: !!plusWaiting, mini: $("plus-mini-s").textContent };
+}, [k, base]);
+const PLUS = (slots, result) => ({ active: !!slots[1], plan: slots[1] || "", plusSlots: slots, ...(result ? { result } : {}) });
+
+test("gratuit : départ et 1re comparaison offerts, puis une mise à jour par mois (fichier gardé, pas importé)", async () => {
+  const page = await app();
+  assert.deepEqual(await imp(page, 0), { n: 1, plus: false, waiting: false, mini: "Ta comparaison est offerte" });
+  const second = await imp(page, 1);
+  assert.equal(second.n, 2); assert.match(second.mini, /^Prochaine offerte dans 3[01] jours$/);
+  const third = await imp(page, 2);
+  assert.equal(third.n, 2); assert.equal(third.plus, true); assert.equal(third.waiting, true);
+  assert.match(await page.textContent("#plus-why"), /mise à jour gratuite du mois est déjà faite/);
+  await page.evaluate(() => closePlus());
+  assert.equal(await page.evaluate(() => state.snapshots.length), 2);
+  // Un mois plus tard : la mise à jour est de nouveau offerte.
+  await page.evaluate(() => { prefs.lastFreeAt = new Date(Date.now() - 32 * 864e5).toISOString(); savePrefs(); renderAll(); });
+  assert.equal(await page.textContent("#plus-mini-s"), "Ta mise à jour du mois est offerte");
+  assert.equal((await imp(page, 3)).n, 3);
+  assert.deepEqual(page.errors, []);
+});
+
+test("Plus pris pendant l'attente : le fichier s'importe à la fermeture de l'écran doré ; fin d'abonnement = limite de retour", async () => {
+  const page = await app();
+  for (const k of [0, 1]) await imp(page, k);
+  assert.equal((await imp(page, 2)).waiting, true);
+  await page.evaluate(() => $("plus-buy").click());
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({ 1: "fr.zyeuto.plus.mois" }, "ok"));
+  assert.equal(await page.evaluate(() => !$("goat").hidden), true);
+  await page.click("#goat-ok");
+  await page.waitForFunction(() => state.snapshots.length === 3);
+  assert.equal((await imp(page, 3)).n, 4);
+  // L'abonnement s'arrête (l'app renvoie l'état sans Plus) : la limite gratuite revient, sans écran doré ni erreur.
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({}));
+  assert.equal(await page.evaluate(() => hasPlus()), false);
+  assert.match(await page.textContent("#plus-status"), /^Version gratuite : une mise à jour par mois\./);
+  assert.equal((await imp(page, 4)).plus, true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("compte ajouté : pas de version gratuite, Plus du compte 2 acheté avec fr.zyeuto.plus2.*, et il ne sert pas au compte 1", async () => {
+  const page = await app();
+  for (const k of [0, 1]) await imp(page, k);
+  await page.evaluate(async () => { await addAccount(); prefs.me = { name: "Mathéo" }; savePrefs(); renderAll(); });
+  const first = await imp(page, 0, "mat");
+  assert.equal(first.n, 0); assert.equal(first.plus, true);
+  assert.match(await page.textContent("#plus-why"), /Le compte de Mathéo n.a pas la version gratuite\s?: elle est déjà prise par Victor/);
+  await page.evaluate(() => {
+    window.__sent.length = 0;
+    window.zyeutoPlus({ active: false, plan: "", plusSlots: {}, products: ["an", "mois", "avie"].map((k) => ({ id: "fr.zyeuto.plus2." + k, price: "1,99 €", period: k === "an" ? "year" : k === "mois" ? "month" : "" })) });
+    $("plus-buy").click();
+  });
+  assert.deepEqual(await page.evaluate(() => window.__sent.filter((m) => m.type === "plus" && m.action === "buy")), [{ type: "plus", action: "buy", id: "fr.zyeuto.plus2.an" }]);
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({ 2: "fr.zyeuto.plus2.an" }, "ok"));
+  await page.click("#goat-ok");
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  // Retour sur le compte 1 : toujours en version gratuite, et la restauration ne lui donne pas le Plus de Mathéo.
+  await page.evaluate(async () => { await goAccount("a1"); });
+  assert.equal(await page.evaluate(() => hasPlus()), false);
+  await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({ 2: "fr.zyeuto.plus2.an" }, "restored"));
+  assert.equal(await page.textContent("#plus-msg"), "Aucun Zieuton Plus trouvé pour le compte de Victor. Chaque compte a son propre Plus.");
+  assert.equal(await page.evaluate(() => $("goat").hidden), true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("restauration : « Aucun achat » si rien, boutons rendus ; sur le site (hors app), aucune limite", async () => {
+  const page = await app();
+  await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });
+  assert.equal(await page.textContent("#plus-restore2"), "Recherche…");
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({}, "none"));
+  assert.equal(await page.textContent("#plus-msg"), "Aucun achat Zieuton Plus trouvé sur ce compte Apple.");
+  assert.equal(await page.evaluate(() => $("plus-restore2").disabled), false);
+  // Le site : rien n'est vendu, pas de limite.
+  const web = await browser.newPage({ locale: "fr-FR", reducedMotion: "reduce" });
+  await web.addInitScript(() => localStorage.setItem("abo-prefs", JSON.stringify({ welcomed: true, demoTourDone: true })));
+  await web.goto("file://" + root + "index.html");
+  await web.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  await web.evaluate(() => { document.getElementById("first").hidden = true; });
+  for (const k of [0, 1, 2, 3]) await imp(web, k);
+  assert.equal(await web.evaluate(() => state.snapshots.length), 4);
+  assert.equal(await web.evaluate(() => $("plus-block").hidden), true);
+});
