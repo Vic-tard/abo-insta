@@ -2540,8 +2540,10 @@ final class MetaViewController: UIViewController {
                 return Step(verb: "Pas encore vue :", target: "vérifie son état",
                             tip: "Ne la refais pas : touche ce bandeau, j'ouvre la liste.")
             }
-            return Step(verb: "Bien joué !", target: "Instagram enregistre…",
-                        tip: "Je vérifie qu'elle est dans la liste.")
+            // Test du 4 déc. (simulateur) : juste après « Commencer l'exportation », Instagram peut redemander le mot de passe ;
+            // ce bandeau s'affiche alors un instant avant que la feuille soit reconnue. Il ne crie donc pas victoire trop tôt.
+            return Step(verb: "C'est parti :", target: "Instagram enregistre…",
+                        tip: "Mot de passe redemandé ? Tape-le chez Instagram, puis je vérifie.")
         }
         if !requesting, !downloading { return getStep(getBanner) }
         if sideScreen == "notify" {
