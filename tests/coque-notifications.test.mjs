@@ -323,3 +323,16 @@ test("Zieuton Plus : les achats sont relus à chaque retour dans l'app", () => {
   assert.ok(fg, "observateur de retour au premier plan introuvable");
   assert.match(fg[0], /PlusStore\.shared\.refresh\(\)/);
 });
+
+test("FOU-145 (build 34, 6 déc.) : un fichier vu prêt avant d'ouvrir Instagram compte pour la preuve du téléchargement", () => {
+  const call = web.slice(web.indexOf("self.dlFromRequest = DownloadProof.fromRequest("), web.indexOf("tappedLine: line, readyRows:"));
+  assert.match(call, /DownloadProof\.listReady\(watcherReady: ExportWatcher\.shared\.isReady,/);
+  assert.match(web, /static func listReady\(watcherReady: Bool, guardReady: Bool, verdict: ReadyProof\.Verdict\?\) -> Bool \{\s*watcherReady \|\| guardReady \|\| verdict == \.ready/);
+});
+
+test("FOU-149 : la sauvegarde iCloud est attendue 15 s au plus (la page relance ensuite la recherche)", () => {
+  const download = web.slice(web.indexOf("private static func download()"), web.indexOf("private static func isCurrent("));
+  const loop = download.match(/for i in 0\.\.<(\d+) \{\s*Thread\.sleep\(forTimeInterval: ([\d.]+)\)/);
+  assert.ok(loop, "boucle d'attente introuvable");
+  assert.equal(Number(loop[1]) * Number(loop[2]), 15);
+});
