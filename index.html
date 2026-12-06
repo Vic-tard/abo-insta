@@ -5381,6 +5381,15 @@ async function restoreBackup(f) {
 // de l'utilisateur (un fichier caché, rien chez nous). Sur un nouvel iPhone, Zieuton propose de la reprendre.
 const icloudApp = () => !!(window.ZYEUTO_APP && window.ZYEUTO_APP.icloud);
 let icloudTimer = null, icloudBusy = false, icloudAgain = false, icloudFoundInDemo = null;
+let icloudSearchFrom = 0, icloudRetry = null;
+// Recherche de la sauvegarde iCloud. Si elle n'est pas (encore) là, Zieuton recherche toutes les 15 s pendant 2 min
+// (choix de Victor, 6 déc. : iCloud peut mettre du temps à rendre le fichier juste après une réinstallation).
+function icloudCheck(fresh) {
+  clearTimeout(icloudRetry);
+  if (fresh || !icloudSearchFrom) icloudSearchFrom = Date.now();
+  if (DEMO || !icloudApp() || prefs.icloudArmed || phoneHasData() || $("icloud-offer")) return;
+  nativePost({ type: "icloud", action: "check" });
+}
 // Un import quelque part sur ce téléphone (le compte affiché ou un compte rangé).
 const phoneHasData = () => state.snapshots.length > 0 || accts().some((a) => a.n > 0);
 function icloudQueue() {
@@ -5421,7 +5430,12 @@ window.zyeutoICloud = (m) => {
     flash("La sauvegarde iCloud n'a pas pu être récupérée. Vérifie ta connexion, puis rouvre Zieuton.", "err");
   } else if (m.action === "found") {
     if (m.found && !state.snapshots.length && !accts().some((a) => a.n)) icloudOffer(m);
-    // Pas (encore) trouvée : on ne conclut rien. Zieuton recherche à chaque ouverture tant que le téléphone est vide.
+    // Pas (encore) trouvée : on ne conclut rien. Zieuton recherche toutes les 15 s pendant 2 min, puis à chaque ouverture
+    // tant que le téléphone est vide.
+    else if (!m.found && Date.now() - icloudSearchFrom < 120000) {
+      clearTimeout(icloudRetry);
+      icloudRetry = setTimeout(() => icloudCheck(false), 15000);
+    }
   }
 };
 // Nouveau téléphone (ou app réinstallée) : « On a retrouvé ta sauvegarde iCloud ».
@@ -7017,7 +7031,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-06-1728";
+const BUILD = "2026-12-06-1734";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -9356,7 +9370,7 @@ function leaveDemo(quiet) {
   // Sauvegarde iCloud retrouvée pendant la démo : on la propose maintenant (sinon on la recherche).
   if (icloudApp() && !prefs.icloudArmed && !phoneHasData()) {
     if (icloudFoundInDemo) icloudOffer(icloudFoundInDemo);
-    else nativePost({ type: "icloud", action: "check" });
+    else icloudCheck(true);
   }
   icloudFoundInDemo = null;
 }
@@ -9535,7 +9549,7 @@ render();
     if (reloading) return;
     nativePost({ type: "ready" });
     // Téléphone vide : on regarde s'il y a une sauvegarde iCloud à reprendre.
-    if (icloudApp() && !prefs.icloudArmed && !phoneHasData()) nativePost({ type: "icloud", action: "check" });
+    if (icloudApp() && !prefs.icloudArmed && !phoneHasData()) icloudCheck(true);
     else icloudQueue();
   });
   else setTimeout(checkUpdate, 1500);

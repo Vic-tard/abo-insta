@@ -15,8 +15,9 @@ before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
 // L'app iPhone (coque avec iCloud), téléphone vide juste après une réinstallation. Les messages à l'app vont dans window.__sent.
-async function app(context) {
+async function app(context, clock) {
   const page = await (context || browser).newPage({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  if (clock) await page.clock.install();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
   await page.addInitScript(() => {
@@ -84,4 +85,27 @@ test("après un vrai import, la sauvegarde automatique part bien dans iCloud", a
   const save = await page.evaluate(() => window.__sent.find((m) => m.type === "icloud" && m.action === "save"));
   assert.equal(save.count, 1);
   assert.deepEqual(page.errors, []);
+});
+
+test("pas encore trouvée : nouvelle recherche toutes les 15 s pendant 2 min, puis on attend la prochaine ouverture", async () => {
+  const page = await app(null, true);
+  assert.deepEqual(await icloudMsgs(page), ["check"]);
+  // iCloud répond « pas là » à chaque fois : 1 recherche à l'ouverture, puis une toutes les 15 s jusqu'à 2 min.
+  for (let i = 0; i < 12; i++) {
+    await reply(page, { action: "found", found: false });
+    await page.clock.runFor(15000);
+  }
+  const n = (await icloudMsgs(page)).length;
+  assert.ok(n >= 8 && n <= 10, `recherches en 2 min : ${n}`);
+  assert.ok((await icloudMsgs(page)).every((a) => a === "check"), "jamais de sauvegarde d'un téléphone vide");
+  // La sauvegarde arrive au bout de 30 s sur un autre lancement : elle est proposée.
+  const late = await app(null, true);
+  await reply(late, { action: "found", found: false });
+  await late.clock.runFor(15000);
+  assert.deepEqual(await icloudMsgs(late), ["check", "check"]);
+  await reply(late, { action: "found", found: true, savedAt: "2026-12-04T17:30:00Z" });
+  assert.equal(await late.textContent("#ico-t"), "Ta sauvegarde iCloud est là");
+  await late.clock.runFor(30000);
+  assert.deepEqual(await icloudMsgs(late), ["check", "check"], "plus de recherche une fois la fenêtre affichée");
+  assert.deepEqual([...page.errors, ...late.errors], []);
 });
