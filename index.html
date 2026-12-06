@@ -2813,6 +2813,7 @@ if (!window.ZYEUTO_APP) {
   html.bbx .home-hero .stat > span { color: rgb(251 230 238 / .7); font-weight: 900; }
   html.bbx .home-hero .caption { color: rgb(251 230 238 / .85); font-weight: 700; }
   html.bbx .home-hero .ring { background: #F2A8C6; }
+  html.bbx .home-hero .ring.is-plus { background: linear-gradient(135deg, #f6c95a, #fff1b8); } /* rond doré de Zieuton Plus : la règle rose au-dessus l'écrasait */
   html.bbx .hh-spark { opacity: .22; }
 
   /* Les 4 cases : couleurs pleines, chiffre en Titan blanc */
@@ -7031,7 +7032,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-06-1817";
+const BUILD = "2026-12-06-2158";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
