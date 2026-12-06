@@ -106,6 +106,9 @@ final class WebViewController: UIViewController {
                                                object: nil, queue: .main) { [weak self] _ in
             ExportWatcher.shared.appBecameActive()
             self?.pageCameBack()
+            // FOU-128 : un abonnement arrivé à son terme ne passe pas par Transaction.updates. Sans relecture au retour
+            // dans l'app, Plus resterait affiché jusqu'au prochain lancement complet (app gardée en mémoire des jours).
+            Task { await PlusStore.shared.refresh() }
         }
         Self.current = self
         // Fichier Instagram repéré prêt : la carte « Mettre à jour » passe à « Ton export est prêt ».
