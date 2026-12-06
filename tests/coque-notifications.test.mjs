@@ -336,3 +336,22 @@ test("FOU-149 : la sauvegarde iCloud est attendue 15 s au plus (la page relance 
   assert.ok(loop, "boucle d'attente introuvable");
   assert.equal(Number(loop[1]) * Number(loop[2]), 15);
 });
+
+test("Build 34 (6 déc.) : le bandeau ne clignote plus sur « Je ne reconnais pas encore cet écran »", () => {
+  // Retour de WhatsApp : les heures « vu à l'écran » sont décalées du temps passé ailleurs.
+  assert.match(web, /addObserver\(self, selector: #selector\(appPaused\), name: UIApplication\.willResignActiveNotification/);
+  assert.match(web, /addObserver\(self, selector: #selector\(appResumed\), name: UIApplication\.didBecomeActiveNotification/);
+  const resumed = web.slice(web.indexOf("@objc private func appResumed()"), web.indexOf("/// Fait le point : écran de connexion ?"));
+  for (const v of ["seenCode", "seenCaptcha", "seenScreen", "seenFlow", "seenLogin", "lostCheckFrom"]) assert.ok(resumed.includes(`r(&${v})`), v);
+  // Fil d'Instagram après la connexion : retour à l'export, une seule fois, avant le calcul de « perdu ».
+  const watch = web.slice(web.indexOf("private func watch()"), web.indexOf("let lost = !login"));
+  assert.match(watch, /if sawLogin, !feedReturned, sentAt == nil[^{]*BannerClock\.isHomeFeed\(webView\.url\) \{\s*feedReturned = true/);
+});
+
+test("Build 34 (6 déc., mode avion) : au retour dans l'app, la vérification part dès que l'app est active, pas 30 s plus tard", () => {
+  const active = web.slice(web.indexOf("func appBecameActive()"), web.indexOf("func checkNow()"));
+  assert.match(active, /startTimer\(\)\s*tickWhenReady\(\)/);
+  assert.match(active, /private func tickWhenReady\(tries: Int = 12\)/);
+  assert.match(active, /canCheck\(active: UIApplication\.shared\.applicationState == \.active,\s*hasWindow: WebViewController\.current\?\.view\.window != nil\) \{ tick\(\); return \}/);
+  assert.match(active, /asyncAfter\(deadline: \.now\(\) \+ 0\.5\) \{ \[weak self\] in self\?\.tickWhenReady\(tries: tries - 1\) \}/);
+});
