@@ -5287,7 +5287,7 @@ enum ICloudBackup {
         }
     }
 
-    /// Date de la sauvegarde trouvée dans iCloud (nil s'il n'y en a pas). Attend jusqu'à 30 s qu'elle soit téléchargée.
+    /// Date de la sauvegarde trouvée dans iCloud (nil s'il n'y en a pas). Attend jusqu'à 15 s qu'elle soit téléchargée (la page recherche de nouveau ensuite).
     static func find(done: @escaping (Date?) -> Void) {
         queue.async {
             let date = download().flatMap { url in
@@ -5317,9 +5317,9 @@ enum ICloudBackup {
         if fm.fileExists(atPath: url.path), isCurrent(url) { return url }
         // Pas encore là : on demande à iCloud de le descendre (s'il existe), puis on attend un peu.
         try? fm.startDownloadingUbiquitousItem(at: url)
-        // Sur un iPhone tout neuf, la liste des fichiers iCloud peut mettre quelques secondes à arriver : on attend 30 s au plus.
+        // Sur un iPhone tout neuf, la liste des fichiers iCloud peut mettre quelques secondes à arriver : on attend 15 s au plus (choix de Victor, 6 déc.) ; la page relance la recherche toutes les 15 s pendant 2 min.
         let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + fileName + ".icloud")
-        for i in 0..<60 {
+        for i in 0..<30 {
             Thread.sleep(forTimeInterval: 0.5)
             if fm.fileExists(atPath: url.path), isCurrent(url) { return url }
             if i % 6 == 5, fm.fileExists(atPath: placeholder.path) || fm.isUbiquitousItem(at: url) {
