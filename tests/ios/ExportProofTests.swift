@@ -922,5 +922,19 @@ check(!DownloadProof.fromRequest(ready: true, expected: nil, tappedLine: "expire
 check(!DownloadProof.fromRequest(ready: true, expected: exp45, tappedLine: "expire le 07/12/2026", readyRows: rows45 + [rows45[0]], calendar: cal),
       "45. deux cartes prêtes « Expire le 07/12 » : on ne sait pas laquelle, pas prouvé")
 
+// 46. FOU-145 (iPhone, build 34, 6 déc., journal 17:56) : fichier vu prêt par la vérification cachée (17:52) AVANT d'ouvrir
+// Instagram. Ni guet ni verdict dans la fenêtre : la liste compte quand même comme prête, l'import ne pose pas la question.
+check(DownloadProof.listReady(watcherReady: true, guardReady: false, verdict: nil), "46. vu prêt avant l'ouverture : liste prête")
+check(DownloadProof.listReady(watcherReady: false, guardReady: true, verdict: nil), "46. vu prêt par le guet de la fenêtre : liste prête")
+check(DownloadProof.listReady(watcherReady: false, guardReady: false, verdict: .ready), "46. verdict prêt dans la fenêtre : liste prête")
+check(!DownloadProof.listReady(watcherReady: false, guardReady: false, verdict: .pending), "46. encore en attente : pas prête")
+check(DownloadProof.fromRequest(ready: DownloadProof.listReady(watcherReady: true, guardReady: false, verdict: nil),
+                                expected: cal.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 12))!,
+                                tappedLine: "expire le 10/12/2026 · moins de 1 mo",
+                                readyRows: ["expire le 10/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter",
+                                            "expire le 08/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter",
+                                            "expire le 07/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter"], calendar: cal),
+      "46. cas du 6 déc. : ligne du 10/12 touchée parmi 10/12, 08/12, 07/12 : fichier de la demande")
+
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)

@@ -3978,6 +3978,13 @@ enum DownloadProof {
         let same = readyRows.filter { row in ReadyProof.expiry(row, calendar: calendar).map { calendar.startOfDay(for: $0) } == day }
         return same.count == 1
     }
+
+    /// FOU-145 (iPhone, build 34, 6 déc.) : la liste compte comme « prête » aussi quand la vérification cachée l'a déjà vue prête
+    /// AVANT l'ouverture d'Instagram (cas le plus courant : notification « prêt », puis « Récupérer mon export »). Avant, seuls le
+    /// guet de la fenêtre (guardReady) et son verdict comptaient : ils ne tournent que pendant l'attente, donc la question revenait.
+    static func listReady(watcherReady: Bool, guardReady: Bool, verdict: ReadyProof.Verdict?) -> Bool {
+        watcherReady || guardReady || verdict == .ready
+    }
 }
 
 /// FOU-126 (tests iPhone du 17 nov.) : ce que dit le bandeau quand on ouvre Instagram pour récupérer le fichier.
@@ -4365,7 +4372,8 @@ extension MetaViewController: WKDownloadDelegate {
         DispatchQueue.main.async {
             // FOU-145 : décidé au moment où le téléchargement commence, avec la liste lue juste avant.
             let line = Date().timeIntervalSince(self.dlLineAt) < DownloadProof.tapValid ? self.dlLine : ""
-            self.dlFromRequest = DownloadProof.fromRequest(ready: self.guardReady || self.getVerdict == .ready,
+            self.dlFromRequest = DownloadProof.fromRequest(ready: DownloadProof.listReady(watcherReady: ExportWatcher.shared.isReady,
+                                                                                         guardReady: self.guardReady, verdict: self.getVerdict),
                                                            expected: ExportWatcher.shared.identifiedExpiry(ready: self.lastReady),
                                                            tappedLine: line, readyRows: self.lastReady ?? [])
             ExportWatcher.log("téléchargement : ligne touchée « \(line.isEmpty ? "inconnue" : line) », fichier de la demande : \(self.dlFromRequest)")
