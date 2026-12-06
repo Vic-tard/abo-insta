@@ -7,6 +7,24 @@ import PhotosUI
 import CryptoKit
 
 /// Affiche l'app web Zieuton et lui transmet les fichiers partagés.
+/// FOU-135 (banc de test, étage 4) : dans une version de TEST seulement (Debug, jamais l'app envoyée à Apple), le banc remplace
+/// Instagram par des pages locales imitées. Il lance l'app au simulateur avec la variable ZY_BANC_INSTAGRAM (par ex.
+/// « http://127.0.0.1:8765 ») : toute adresse d'instagram.com part alors vers ce serveur, chemin compris (« /dyi » reste « /dyi »).
+/// Sans cette variable, ou en Release, rien ne change.
+enum BancInstagram {
+    static func map(_ url: URL) -> URL {
+        #if DEBUG
+        guard let base = ProcessInfo.processInfo.environment["ZY_BANC_INSTAGRAM"], let b = URL(string: base),
+              let host = url.host, host == "instagram.com" || host.hasSuffix(".instagram.com"),
+              var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        c.scheme = b.scheme; c.host = b.host; c.port = b.port
+        return c.url ?? url
+        #else
+        return url
+        #endif
+    }
+}
+
 final class WebViewController: UIViewController {
     /// L'écran Zieuton ouvert (pour les notifications touchées).
     static weak var current: WebViewController?
@@ -747,7 +765,7 @@ extension WebViewController: WKScriptMessageHandler {
     /// Bouton « Mettre à jour » : la page d'export d'Instagram s'ouvre dans Zieuton, avec un bandeau guide.
     private func openMeta(_ body: [String: Any]) {
         guard presentedViewController == nil,
-              let url = URL(string: body["url"] as? String ?? "https://accountscenter.instagram.com/info_and_permissions/dyi/")
+              let url = URL(string: body["url"] as? String ?? "https://accountscenter.instagram.com/info_and_permissions/dyi/").map(BancInstagram.map)
         else { return }
         let steps = (body["steps"] as? [[String: Any]] ?? []).map { d in
             MetaViewController.Step(
@@ -4475,7 +4493,7 @@ extension MetaViewController: WKDownloadDelegate {
 final class ExportWatcher: NSObject {
     static let shared = ExportWatcher()
     static let taskID = "fr.zyeuto.app.check"
-    static let exportURL = URL(string: "https://accountscenter.instagram.com/info_and_permissions/dyi/")!
+    static var exportURL: URL { BancInstagram.map(URL(string: "https://accountscenter.instagram.com/info_and_permissions/dyi/")!) }
 
     /// Expression JS : nombre de boutons « Télécharger » affichés par la page (ou le cadre).
     static let countScript = """
