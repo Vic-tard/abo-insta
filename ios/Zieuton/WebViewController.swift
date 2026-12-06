@@ -3970,6 +3970,13 @@ enum DownloadProof {
     /// Une touche sur « Télécharger » compte si elle date de moins de 15 s quand le téléchargement commence.
     static let tapValid: TimeInterval = 15
 
+    /// Build 34 (iPhone du 6 déc., vidéo 17 h 55) : la vérification cachée avait déjà vu le fichier prêt avant l'ouverture
+    /// d'Instagram. Le suivi n'était donc plus « en attente », le verdict de la liste n'était jamais recalculé à l'écran, et
+    /// « prêt » restait faux : la question « Est-ce bien le fichier ? » revenait pour le bon fichier. Le suivi « prêt » compte aussi.
+    static func listReady(guardReady: Bool, verdict: ReadyProof.Verdict?, watcherReady: Bool) -> Bool {
+        guardReady || verdict == .ready || watcherReady
+    }
+
     static func fromRequest(ready: Bool, expected: Date?, tappedLine: String, readyRows: [String], calendar: Calendar = .current) -> Bool {
         guard ready, let expected, !tappedLine.isEmpty,
               let tapped = ReadyProof.expiry(tappedLine, calendar: calendar) else { return false }
@@ -4365,7 +4372,8 @@ extension MetaViewController: WKDownloadDelegate {
         DispatchQueue.main.async {
             // FOU-145 : décidé au moment où le téléchargement commence, avec la liste lue juste avant.
             let line = Date().timeIntervalSince(self.dlLineAt) < DownloadProof.tapValid ? self.dlLine : ""
-            self.dlFromRequest = DownloadProof.fromRequest(ready: self.guardReady || self.getVerdict == .ready,
+            self.dlFromRequest = DownloadProof.fromRequest(ready: DownloadProof.listReady(guardReady: self.guardReady, verdict: self.getVerdict,
+                                                                                      watcherReady: ExportWatcher.shared.isReady),
                                                            expected: ExportWatcher.shared.identifiedExpiry(ready: self.lastReady),
                                                            tappedLine: line, readyRows: self.lastReady ?? [])
             ExportWatcher.log("téléchargement : ligne touchée « \(line.isEmpty ? "inconnue" : line) », fichier de la demande : \(self.dlFromRequest)")

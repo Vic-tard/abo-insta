@@ -922,5 +922,24 @@ check(!DownloadProof.fromRequest(ready: true, expected: nil, tappedLine: "expire
 check(!DownloadProof.fromRequest(ready: true, expected: exp45, tappedLine: "expire le 07/12/2026", readyRows: rows45 + [rows45[0]], calendar: cal),
       "45. deux cartes prêtes « Expire le 07/12 » : on ne sait pas laquelle, pas prouvé")
 
+// Build 34 (iPhone du 6 déc., 17 h 55) : fichier vu prêt par la vérification cachée AVANT l'ouverture d'Instagram.
+// Le verdict de l'écran reste nil (le suivi n'est plus « en attente ») : la liste doit quand même compter comme prête.
+let rows34 = ["expire le 10/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter",
+              "expire le 08/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter",
+              "expire le 07/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter"]
+let exp34 = cal.date(from: DateComponents(year: 2026, month: 12, day: 10))!
+check(DownloadProof.listReady(guardReady: false, verdict: nil, watcherReady: true),
+      "46. fichier déjà vu prêt en arrière-plan : la liste compte comme prête")
+check(!DownloadProof.listReady(guardReady: false, verdict: nil, watcherReady: false),
+      "46. rien de prêt nulle part : pas prête")
+check(DownloadProof.listReady(guardReady: false, verdict: .ready, watcherReady: false)
+      && DownloadProof.listReady(guardReady: true, verdict: nil, watcherReady: false),
+      "46. les deux anciennes preuves (écran, guet) comptent toujours")
+check(!DownloadProof.listReady(guardReady: false, verdict: .pending, watcherReady: false),
+      "46. ligne encore « En attente » à l'écran : pas prête")
+check(DownloadProof.fromRequest(ready: DownloadProof.listReady(guardReady: false, verdict: nil, watcherReady: true),
+                                expected: exp34, tappedLine: "expire le 10/12/2026 · moins de 1 mo", readyRows: rows34, calendar: cal),
+      "46. cas du 6 déc. : Télécharger sur « Expire le 10/12 » après le « prêt » vu en arrière-plan : fichier de la demande")
+
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)
