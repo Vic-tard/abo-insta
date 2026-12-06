@@ -4983,8 +4983,21 @@ final class ExportWatcher: NSObject {
         sendLastState()
         guard isWaiting else { return }
         startTimer()
-        tick()
+        tickWhenReady()
     }
+
+    /// Build 34 (iPhone du 6 déc., mode avion) : appelée au retour (willEnterForeground) ou au lancement, l'app n'est pas encore
+    /// « active » et n'a parfois pas encore de fenêtre : tick() ne faisait rien, et l'ancien « Je n'ai pas pu lire ta liste »
+    /// restait affiché jusqu'à la vérification suivante, 30 s plus tard. On attend donc l'app active avec sa fenêtre (6 s au plus).
+    private func tickWhenReady(tries: Int = 12) {
+        guard isWaiting else { return }
+        if ExportWatcher.canCheck(active: UIApplication.shared.applicationState == .active,
+                                  hasWindow: WebViewController.current?.view.window != nil) { tick(); return }
+        guard tries > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.tickWhenReady(tries: tries - 1) }
+    }
+
+    static func canCheck(active: Bool, hasWindow: Bool) -> Bool { active && hasWindow }
 
     /// La page demande une vérification tout de suite (« Regarder si c'est prêt »).
     func checkNow() {

@@ -347,3 +347,11 @@ test("Build 34 (6 déc.) : le bandeau ne clignote plus sur « Je ne reconnais pa
   const watch = web.slice(web.indexOf("private func watch()"), web.indexOf("let lost = !login"));
   assert.match(watch, /if sawLogin, !feedReturned, sentAt == nil[^{]*BannerClock\.isHomeFeed\(webView\.url\) \{\s*feedReturned = true/);
 });
+
+test("Build 34 (6 déc., mode avion) : au retour dans l'app, la vérification part dès que l'app est active, pas 30 s plus tard", () => {
+  const active = web.slice(web.indexOf("func appBecameActive()"), web.indexOf("func checkNow()"));
+  assert.match(active, /startTimer\(\)\s*tickWhenReady\(\)/);
+  assert.match(active, /private func tickWhenReady\(tries: Int = 12\)/);
+  assert.match(active, /canCheck\(active: UIApplication\.shared\.applicationState == \.active,\s*hasWindow: WebViewController\.current\?\.view\.window != nil\) \{ tick\(\); return \}/);
+  assert.match(active, /asyncAfter\(deadline: \.now\(\) \+ 0\.5\) \{ \[weak self\] in self\?\.tickWhenReady\(tries: tries - 1\) \}/);
+});
