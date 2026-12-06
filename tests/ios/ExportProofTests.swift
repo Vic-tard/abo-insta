@@ -936,5 +936,17 @@ check(DownloadProof.fromRequest(ready: DownloadProof.listReady(watcherReady: tru
                                             "expire le 07/12/2026 · moins de 1 mo · compte (instagram) followers et suivi(e)s exporter"], calendar: cal),
       "46. cas du 6 déc. : ligne du 10/12 touchée parmi 10/12, 08/12, 07/12 : fichier de la demande")
 
+// 47. Build 34 (iPhone du 6 déc.) : plus de « Je ne reconnais pas encore cet écran » qui clignote.
+let t47 = Date(timeIntervalSince1970: 1_800_000_000)
+check(BannerClock.resume(t47, gap: 40) == t47.addingTimeInterval(40), "47. retour de WhatsApp après 40 s : l'écran vu juste avant reste « frais »")
+check(BannerClock.resume(.distantPast, gap: 40) == .distantPast, "47. jamais vu reste jamais vu")
+check(BannerClock.resume(t47, gap: -3) == t47, "47. horloge qui recule : rien ne change")
+check(BannerClock.isHomeFeed(URL(string: "https://www.instagram.com/")), "47. fil d'Instagram après la connexion : reconnu")
+check(BannerClock.isHomeFeed(URL(string: "https://instagram.com")), "47. fil sans « www » : reconnu")
+check(!BannerClock.isHomeFeed(URL(string: "https://accountscenter.instagram.com/info_and_permissions/dyi/")), "47. page d'export : pas le fil")
+check(!BannerClock.isHomeFeed(URL(string: "https://www.instagram.com/accounts/onetap/")), "47. « Enregistrer tes identifiants » : pas le fil (choix de l'utilisateur)")
+check(!BannerClock.isHomeFeed(URL(string: "https://www.instagram.com/challenge/")), "47. vérification d'Instagram : pas le fil")
+check(!BannerClock.isHomeFeed(nil), "47. pas d'adresse : pas le fil")
+
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)
