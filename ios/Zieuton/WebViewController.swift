@@ -1443,8 +1443,15 @@ final class MetaViewController: UIViewController {
           // Deux boutons possibles, ou un bouton à moitié caché : rien n'est entouré (mieux vaut rien qu'un mauvais endroit).
           var ringRect = function () {
             if (!RING.length || window.top !== window) return null;
-            var els = document.querySelectorAll('button,a,label,span,div,[role=button],[role=radio],[role=checkbox],[role=link]');
-            var hits = [], far = [];
+            // FOU-137 (rejeu du build 32, 4 déc.) : une fenêtre d'Instagram ouverte par-dessus le résumé (« Avertir », « Période »…)
+            // a son propre « Enregistrer ». On ne cherche alors que dans cette fenêtre : le bouton de la page dessous, hors de
+            // l'écran, ne doit jamais faire apparaître la pastille « Plus bas » par-dessus le vrai bouton.
+            var dlgs = Array.prototype.filter.call(document.querySelectorAll('[role=dialog],[aria-modal=true]'), function (d) {
+              var q = d.getBoundingClientRect(); return q.width > 0 && q.height > 0 && !ghost(d) && q.bottom > 0 && q.top < innerHeight;
+            });
+            var scope = dlgs.length ? dlgs[dlgs.length - 1] : document;
+            var els = scope.querySelectorAll('button,a,label,span,div,[role=button],[role=radio],[role=checkbox],[role=link]');
+            var hits = [], far = [], near = 0;
             for (var i = 0; i < els.length; i++) {
               var el = els[i];
               if (el.childElementCount > 3) continue;
@@ -1455,6 +1462,7 @@ final class MetaViewController: UIViewController {
               if (r.width <= 0 || r.height <= 0) continue;
               if (vis(el)) { if (hits.indexOf(box) < 0) hits.push(box); }
               else if ((r.top >= innerHeight || r.bottom <= 0) && far.indexOf(box) < 0) far.push(box);
+              else if (r.top < innerHeight && r.bottom > 0) near++;
             }
             // Un libellé et son bloc parent qui portent le même nom : c'est le même bouton, on garde le plus petit.
             var inner = function (list) { return list.filter(function (b) { return !list.some(function (o) { return o !== b && b.contains(o); }); }); };
@@ -1482,6 +1490,9 @@ final class MetaViewController: UIViewController {
             }
             if (hits.length === 1) return pack(hits[0], 0);
             if (hits.length > 1) return null;
+            // Un bouton de ce nom est à l'écran mais à moitié caché (sous une feuille, une animation) : pas de pastille, qui le
+            // recouvrirait. Mieux vaut rien qu'un mauvais endroit.
+            if (near > 0) return null;
             if (far.length === 1) return pack(far[0], far[0].getBoundingClientRect().top >= innerHeight ? 1 : -1);
             return null;
           };
