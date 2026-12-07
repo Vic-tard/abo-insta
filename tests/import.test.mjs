@@ -196,8 +196,8 @@ test("même export importé deux fois : reconnu, aucun nouvel import ni faux dé
 // ---------- Fichiers invalides ----------
 test("fichier non JSON : message clair", async () => {
   const core = loadCore();
-  await assert.rejects(core.readExport([jsonFile(read("pas-du-json.txt"), "pas-du-json.txt")]), /n'est pas un fichier JSON valide/);
-  await assert.rejects(core.readExport([jsonFile("{ abonnés: [", "followers_1.json")]), /n'est pas un fichier JSON valide/);
+  await assert.rejects(core.readExport([jsonFile(read("pas-du-json.txt"), "pas-du-json.txt")]), /n'est pas un fichier d'export Instagram/);
+  await assert.rejects(core.readExport([jsonFile("{ abonnés: [", "followers_1.json")]), /n'est pas un fichier d'export Instagram/);
 });
 
 test("export au format HTML (seul ou dans un .zip) : demande de refaire en JSON", async () => {
