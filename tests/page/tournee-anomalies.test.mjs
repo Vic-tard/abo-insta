@@ -206,6 +206,7 @@ for (const [w, h] of [[375, 667], [375, 812], [390, 844]]) {
 }
 
 // Tournée 10 (plusieurs comptes) : sur iPhone SE, la pastille « Compte 2 · … » en haut à droite cachait la bulle du zieuteur.
+// Petit écran : la pastille ne garde que l'initiale et les flèches.
 test("plusieurs comptes sur iPhone SE : la pastille du compte ne cache pas la bulle du zieuteur", async () => {
   const page = await open();
   await page.evaluate(async () => { prefs.me = { name: "Marie" }; savePrefs(); await addAccount(); prefs.me = { name: "Jean-Baptiste" }; savePrefs(); renderAll(); });
@@ -217,8 +218,9 @@ test("plusieurs comptes sur iPhone SE : la pastille du compte ne cache pas la bu
   for (const s of states) {
     const r = await page.evaluate(`(${s})(); savePrefs(); render(); renderGuided();
       (() => { const a = $("gf-acct").getBoundingClientRect(), b = document.querySelector("#gf .bb-hero .bb-bub").getBoundingClientRect(), go = document.querySelector("#gf .bb-go").getBoundingClientRect();
-        return { gap: Math.round(b.top - a.bottom), go: Math.round(go.bottom) }; })()`);
-    assert.ok(r.gap >= -4, `bulle sous la pastille (écart ${r.gap} px)`);
+        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        return { cover: Math.round(Math.max(0, w) * Math.max(0, h)), go: Math.round(go.bottom) }; })()`);
+    assert.ok(r.cover < 150, `la pastille recouvre la bulle (${r.cover} px²)`);
     assert.ok(r.go <= 667, `bouton principal à l'écran (${r.go})`);
   }
   await page.close();
