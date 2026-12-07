@@ -196,7 +196,7 @@ for (const [w, h] of [[375, 667], [375, 812], [390, 844]]) {
     await page.click("#gf-why");
     const why = await page.evaluate(() => [$("gf-why-ok").getBoundingClientRect().bottom, document.querySelector(".vz").textContent]);
     assert.ok(why[0] <= h, `« Compris » à ${Math.round(why[0])} px`);
-    assert.match(why[1], /porte vers internet/);
+    assert.match(why[1], /porte de ton opérateur/);
     assert.match(why[1], /Rien ne passe par Zieuton/);
     assert.doesNotMatch(why[1], /serveur/i);
     await page.click("#gf-why-ok");
