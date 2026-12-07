@@ -50,6 +50,8 @@ export function loadCore() {
     // Comme rememberAccount() dans la page : retient l'empreinte du compte affiché.
     remember(names, id = __cur) { const a = __accts.find((x) => x.id === id); a.h = acctPrint(names); a.n = names.length; },
     addAccount(id, slot) { __accts.push({ id, slot, h: [], n: 0 }); },
+    // Comme goAccount() dans la page : change le compte affiché.
+    useAccount(id) { __cur = id; },
   })`, ctx);
 }
 
