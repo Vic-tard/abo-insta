@@ -2938,6 +2938,7 @@ if (!window.ZYEUTO_APP) {
   html.bbx .weekly.wk-pend.wk-unsure { box-shadow: 0 10px 24px var(--bb-sh2), inset 0 0 0 2.5px #F1CF97; }
   html.bbx .weekly.wk-pend .wk-toggle .t { font-size: 21px !important; }
   html.bbx .weekly.wk-pend .wk-big { background: var(--bb-s2); color: var(--bb-ink); border: 0; box-shadow: none; font-size: 18px; min-height: 54px; }
+  html.bbx .weekly .wk-big.long { font-size: 18px; }
   html.bbx .weekly.wk-pend.wk-unsure .wk-big { background: var(--cat-fans); color: #fff; box-shadow: 0 10px 20px rgb(201 124 20 / .3); }
   /* FOU-119 (25 nov.) : le titre de la carte passe sur deux lignes si besoin, jamais coupé ; « ? » ambre sur l'étape à vérifier. */
   html.bbx .weekly .wk-toggle > span:last-child { min-width: 0; }
@@ -5882,7 +5883,7 @@ function renderWeekly() {
     due.textContent = prefs.requestExisting ? "Demande repérée chez Instagram" : `Demandé le ${fmtDate(prefs.requestedAt)}`;
     due.className = "due";
   }
-  else if (pend) { due.textContent = unsure ? "Demande à vérifier chez Instagram" : prefs.requestToday ? "Une demande d'aujourd'hui est en cours chez Instagram" : prefs.requestExisting ? "Demande déjà en cours chez Instagram" : mins < 1 ? "Demandé à l'instant" : `Demandé il y a ${mins < 60 ? mins + " min" : Math.round(mins / 60) + " h"}`; due.className = "due"; }
+  else if (pend) { due.textContent = unsure ? "Demande à vérifier chez Instagram" : prefs.requestToday ? "Une demande d'aujourd'hui est en cours chez Instagram" : prefs.requestExisting ? "Demande déjà en cours chez Instagram" : mins < 1 ? "Demandé à l'instant" : `Demandé il y a ${reqAgo(mins)}`; due.className = "due"; }
   // App iPhone : le gros bouton fait tout (Instagram dans Zieuton, téléchargement, import). Le reste est rangé dans « Un souci ? ».
   const simple = metaInApp();
   $("wk-redo").hidden = !pend || simple;
@@ -5902,6 +5903,8 @@ function renderWeekly() {
   $("wk-state-slot").innerHTML = ws;
   if (ws) bindWatch("wk-state");
   $("wk-go-t").textContent = !pend ? "C'est parti" : ready ? (trackApp() ? "Récupérer mon export" : "Télécharger mon export") : verifyRequest ? "Vérifier dans Instagram" : "Vérifier mon export";
+  // « Récupérer mon export » passait sur deux lignes sur iPhone SE : un libellé long prend une taille plus petite.
+  $("wk-go").classList.toggle("long", $("wk-go-t").textContent.length > 18);
   $("wk-go-i").innerHTML = verifyRequest ? '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>' : pend ? '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>' : '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>';
   // Export déjà demandé : on met « Importer » en avant.
   $("go-export").className = "btn " + (waiting ? "ghost" : "primary");
@@ -6779,6 +6782,13 @@ function reqOtherAcct() {
 }
 // FOU-135 : une demande vit 4 jours, comme dans la coque (ExportWatcher.isWaiting). Fonction (hissée) : utilisable dès le démarrage.
 function reqMaxMs() { return 4 * 864e5; }
+// « Demandé il y a … » : minutes, puis heures jusqu'à 48 h, puis jours (avant : « il y a 83 h »). Tournée du 7 déc.
+function reqAgo(mins) {
+  if (mins < 60) return mins + " min";
+  const h = Math.round(mins / 60);
+  // Jusqu'à 48 h, l'heure compte (Instagram met souvent 1 à 2 jours) ; au-delà, en jours.
+  return h < 48 ? h + " h" : Math.floor(mins / 1440) + " j";
+}
 function reqPending() {
   // FOU-126 : la demande d'un autre compte n'est pas « en cours » pour celui-ci (et elle n'est pas annulée).
   if (reqOtherAcct()) return false;
@@ -6890,7 +6900,7 @@ function renderGuided() {
     const since = prefs.requestedAt ? Math.max(0, Math.round((Date.now() - Date.parse(prefs.requestedAt)) / 60000)) : 0;
     // FOU-121 P3 : « prête » seulement si l'app l'a vue chez Instagram. Sinon, aucune promesse de délai.
     const ready = exportSeenReady();
-    const ago = since < 60 ? since + " min" : Math.round(since / 60) + " h";
+    const ago = reqAgo(since);
     const unsure = !ready && !!prefs.requestUnsure;
     // Ligne sous l'étape 2 : depuis quand, sans jamais promettre de délai (FOU-124).
     const sinceLine = since < 2 ? "Demandé à l'instant" : `Demandé il y a ${ago}`;
@@ -7026,7 +7036,7 @@ function renderGuided() {
     const since = prefs.requestedAt ? Math.round((Date.now() - Date.parse(prefs.requestedAt)) / 60000) : 0;
     const i = Math.min(prefs.getStep || 0, GET_SHOTS.length - 1);
     const say = shLost ? "Pas de panique&nbsp;!" : i === 0
-      ? (since < 2 ? "Bravo, c'est demandé&nbsp;! 🎉 Instagram prépare ta liste et t'envoie un e-mail 💌" : `Demandé il y a ${since < 60 ? since + " min" : Math.round(since / 60) + " h"}. Guette cet e-mail, parfois ça prend quelques heures&nbsp;!`)
+      ? (since < 2 ? "Bravo, c'est demandé&nbsp;! 🎉 Instagram prépare ta liste et t'envoie un e-mail 💌" : `Demandé il y a ${reqAgo(since)}. Guette cet e-mail, parfois ça prend quelques heures&nbsp;!`)
       : i === 1 ? "Ta liste est prête&nbsp;! On va la chercher 🏃" : "Dernière ligne droite&nbsp;! 🎉";
     const foot = i === 0
       ? `<button class="btn primary big" id="sh-next" type="button">J'ai reçu cet e-mail</button><button class="alt" id="gf-back" type="button">Refaire la demande</button>`
@@ -7092,7 +7102,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-0919";
+const BUILD = "2026-12-07-0937";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------

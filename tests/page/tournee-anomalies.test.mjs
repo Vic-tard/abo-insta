@@ -142,3 +142,26 @@ test("Mes pronostics suit le mode sombre (et reste lilas en clair)", async () =>
   assert.doesNotMatch(dark, /238, 232, 253/, "sombre : plus de fond lilas clair");
   assert.match(dark, /46, 33, 71/);
 });
+
+// Tournée 4 (7 déc.) : carte d'attente de l'export.
+// « Demandé il y a 83 h » → « il y a 3 j » (les heures restent jusqu'à 48 h) ; « Récupérer mon export » tient sur une ligne sur iPhone SE.
+test("attente de l'export : heures puis jours, et « Récupérer mon export » sur une ligne", async () => {
+  const page = await open();
+  assert.deepEqual(await page.evaluate(() => [5, 59, 60, 119, 1560, 2820, 2880, 5000].map(reqAgo)), ["5 min", "59 min", "1 h", "2 h", "26 h", "47 h", "2 j", "3 j"]);
+  await page.setInputFiles("#file", [root + "tests/fixtures/petit-compte/followers_1.json"]);
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  const set = (mins, ready) => page.evaluate(([mins, ready]) => {
+    document.querySelectorAll("#first:not([hidden])").forEach((e) => e.hidden = true);
+    prefs.lastImportAt = new Date(Date.now() - 10 * 864e5).toISOString(); state.snapshots.at(-1).takenAt = prefs.lastImportAt;
+    prefs.requestedAt = new Date(Date.now() - mins * 6e4).toISOString(); prefs.igOpened = true;
+    if (ready) prefs.readyAt = new Date().toISOString(); else delete prefs.readyAt;
+    render();
+    const b = $("wk-go"), t = $("wk-go-t");
+    return { due: document.querySelector(".weekly .due, #wk-due")?.textContent || document.querySelector(".weekly").textContent, lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight || 20)), h: t.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(b).fontSize) };
+  }, [mins, ready]);
+  const wait = await set(5000, false);
+  assert.match(wait.due, /Demandé il y a 3 j/);
+  const ready = await set(600, true);
+  assert.ok(ready.h < ready.fs * 1.6, `« Récupérer mon export » sur deux lignes (${ready.h} px pour ${ready.fs} px)`);
+  await page.close();
+});
