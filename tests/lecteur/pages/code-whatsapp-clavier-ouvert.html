@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<!-- Build 36 (iPhone, 7 déc. 2026, vidéo 09:45, vers 1:12). Page du code WhatsApp, clavier ouvert : iOS fait défiler la page, et la
+     consigne « Entrez le code que nous avons envoyé… » passe sous le haut de l'écran (son milieu sort de l'écran). La case du code
+     n'a ni nom ni aide en attribut (comme code-whatsapp-sans-nom). Le build 36 affichait alors « Je ne reconnais pas encore cet
+     écran » au lieu de « va chercher le code sur WhatsApp ». Numéro fictif. -->
+<style>body { margin: 0; font: 16px system-ui; padding: 0 16px; } .c { position: relative; height: 60px; } .c input { width: 100%; height: 56px; } .c span { position: absolute; left: 8px; top: 4px; font-size: 12px; } .pad { height: 2000px; }</style>
+<body><h2>Consulter vos messages WhatsApp</h2>
+<p>Entrez le code que nous avons envoyé sur votre compte WhatsApp : +33 ** ** ** 80.</p>
+<div class="c" id="c"><input type="text" autocomplete="off" dir="ltr"><span>Code</span></div>
+<div><a href="#">Recevoir un nouveau code</a></div>
+<button style="width:100%">Continuer</button><div class="pad"></div>
+<script>addEventListener('load', function () { var p = document.querySelector('p'); var r = p.getBoundingClientRect(); scrollTo(0, r.top + scrollY + r.height * 0.7); });</script></body>
