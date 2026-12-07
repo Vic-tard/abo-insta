@@ -165,3 +165,10 @@ test("attente de l'export : heures puis jours, et « Récupérer mon export » s
   assert.ok(ready.h < ready.fs * 1.6, `« Récupérer mon export » sur deux lignes (${ready.h} px pour ${ready.fs} px)`);
   await page.close();
 });
+
+test("les boutons dorés Plus (« Continuer avec l'année », « Trop bien ») gardent la police des titres", async () => {
+  const page = await open();
+  const fams = await page.evaluate(() => { openGoat("year"); return ["plus-buy", "goat-ok"].map((id) => getComputedStyle(document.getElementById(id)).fontFamily); });
+  for (const f of fams) assert.match(f, /Zt Titan/);
+  await page.close();
+});

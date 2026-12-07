@@ -1073,6 +1073,8 @@ if (!window.ZYEUTO_APP) {
   .goat-go { position: relative; overflow: hidden; width: 100%; min-height: 58px; margin-top: 16px; border: 0; border-radius: 22px; cursor: pointer; background: var(--gold); color: var(--gold-ink);
     font: 400 20px var(--bb-t); box-shadow: 0 10px 26px rgb(244 205 99 / .35), inset 0 1px 0 rgb(255 255 255 / .6); }
   .goat-go:active { transform: scale(.98); }
+  /* Les deux boutons dorés reprenaient la police du texte courant (règle « html.bbx button ») : on leur rend celle des titres. Tournée du 7 déc. */
+  html.bbx .goat-go, html.bbx .plus-buy { font-family: var(--bb-t); }
   .goat-go::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .55) 50%, transparent 65%); transform: translateX(-120%); pointer-events: none; }
   @media (prefers-reduced-motion: no-preference) {
     .goat:not([hidden]) .goat-in, .goat:not([hidden]) .goat-art { animation: goatIn .6s cubic-bezier(.3,1.4,.5,1); }
@@ -7102,7 +7104,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-0937";
+const BUILD = "2026-12-07-0945";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
