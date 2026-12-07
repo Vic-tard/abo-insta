@@ -97,8 +97,9 @@ test("bienvenue : titre, 3 cartes, « C'est parti ! » et le lien démo", async 
   assert.deepEqual(await page.$$eval(".bb-c3 li", (l) => l.map((li) => li.textContent.trim())), ["Mot de passe saisi chez Instagram", "Je te guide pas à pas", "Tout reste chez toi"]);
   assert.equal((await page.textContent("#gf-go")).trim(), "C'est parti\u00a0!");
   assert.equal(await page.locator("#gf-demo").isVisible(), true);
-  // Le zieuteur est derrière son mur (le mur passe devant lui).
-  assert.ok(await page.$eval("#gf .bb-zt .bb-mur", (m) => +getComputedStyle(m).zIndex > 0));
+  // Le zieuteur est derrière son mur : depuis les poses Gemini (7 déc.), le mur est dessiné dans l'image (coucou : 720 × 540).
+  await page.waitForFunction(() => document.querySelector("#gf .bb-zt img")?.naturalWidth > 0);
+  assert.deepEqual(await page.$eval("#gf .bb-zt img", (i) => [i.naturalWidth, i.naturalHeight]), [720, 540]);
   assert.deepEqual(page.errors, []);
   await page.close();
 });
