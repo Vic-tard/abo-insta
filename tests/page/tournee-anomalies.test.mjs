@@ -225,3 +225,31 @@ test("plusieurs comptes sur iPhone SE : la pastille du compte ne cache pas la bu
   }
   await page.close();
 });
+
+// Tournée 9 (sauvegardes) : « Restaurer une copie » remplaçait sans prévenir un historique plus récent
+// (et la sauvegarde iCloud suivait). Il faut maintenant confirmer, et l'historique remplacé est gardé à part.
+test("restaurer une vieille copie demande confirmation et garde l'historique remplacé", async () => {
+  const page = await open();
+  const file = await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["ami" + i] = 1600000000 - i; return f; };
+    await recordSnapshot(mk(100), null, "2026-11-01T10:00:00Z", "a.zip");
+    const old = JSON.parse(JSON.stringify(state));
+    await recordSnapshot(mk(98), null, "2026-11-15T10:00:00Z", "b.zip");
+    await recordSnapshot(mk(97), null, "2026-12-01T10:00:00Z", "c.zip");
+    await save(); render();
+    const body = { state: old, avatar: undefined, zy: prefs.zy, games: prefs.games };
+    return JSON.stringify({ app: "zieuton", kind: "sauvegarde", version: 2, savedAt: "2026-11-02T10:00:00Z", seal: backupSeal(body), ...body });
+  });
+  const pick = () => page.setInputFiles("#restore-file", { name: "zieuton-sauvegarde-2026-11-02.zieuton", mimeType: "application/json", buffer: Buffer.from(file) });
+  await pick();
+  await page.waitForSelector("#restore-ask");
+  assert.match(await page.textContent("#restore-ask"), /3 imports, cette copie en a 1/);
+  await page.click("#ra-no");
+  assert.equal(await page.evaluate(() => state.snapshots.length), 3, "« Garder mon historique » ne touche à rien");
+  await pick();
+  await page.click("#ra-yes");
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  const kept = await page.evaluate(() => new Promise((res) => { const r = store.db.transaction("kv").objectStore("kv").getAllKeys(); r.onsuccess = () => res(r.result.filter((k) => String(k).startsWith("kept:remplace:"))); }));
+  assert.equal(kept.length, 1, "historique remplacé gardé à part");
+  await page.close();
+});
