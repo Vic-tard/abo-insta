@@ -4589,6 +4589,14 @@ const DF_LONG = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short
 const fmtDate = (iso) => DF_LONG.format(new Date(iso));
 const fmtShort = (iso) => DF_SHORT.format(new Date(iso));
 const nf = (n) => n.toLocaleString("fr-FR");
+// Gros nombres en court, comme Instagram (Victor, 7 déc.) : 48 026 → 48K, 12 560 → 12,5K, 1 480 260 → 1,4M. En dessous de 10 000 : le chiffre exact.
+// Arrondi vers le bas, pour ne jamais annoncer plus que la réalité.
+function nfk(n) {
+  const a = Math.abs(n), cut = (v) => (Math.floor(v * 10) / 10).toLocaleString("fr-FR", { maximumFractionDigits: v >= 100 ? 0 : 1 });
+  if (a < 10000) return nf(n);
+  const t = a >= 1e6 ? cut(a / 1e6) + "M" : (a >= 1e5 ? nf(Math.floor(a / 1000)) : cut(a / 1000)) + "K";
+  return (n < 0 ? "−" : "") + t;
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const profileUrl = (u) => `https://www.instagram.com/${encodeURIComponent(u)}/`;
 
@@ -4602,9 +4610,11 @@ function render() {
   const snaps = state.snapshots;
   const last = snaps[snaps.length - 1];
   const compared = snaps.length >= 2;
-  $("st-count").textContent = last ? nf(last.count) : "–";
-  $("st-down").textContent = compared ? nf(last.unfollows) : "–";
-  $("st-up").textContent = compared ? nf(last.follows) : "–";
+  $("st-count").textContent = last ? nfk(last.count) : "–";
+  $("st-down").textContent = compared ? nfk(last.unfollows) : "–";
+  $("st-up").textContent = compared ? nfk(last.follows) : "–";
+  // Le chiffre exact reste lu par VoiceOver.
+  $("st-count").setAttribute("aria-label", last ? nf(last.count) : "");
   fitStats();
   let cap;
   if (loading) cap = "Chargement de ton historique…";
@@ -7061,7 +7071,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-0907";
+const BUILD = "2026-12-07-0908";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------

@@ -95,9 +95,9 @@ for (const width of [375, 393]) {
     await page.waitForFunction(() => state.snapshots.length === 1);
     await page.evaluate(() => document.querySelectorAll(".fullpage:not([hidden]),#first:not([hidden])").forEach((e) => e.hidden = true));
     await page.evaluate(() => document.fonts.ready);
-    for (const [c, d, u] of [[1252, 11, 17], [48026, 25, 51], [48026, 1250, 980], [148026, 25, 51]]) {
+    for (const [c, d, u] of [[1252, 11, 17], [48026, 25, 51], [48026, 1250, 980], [148026, 25, 51], [1480260, 25600, 31200]]) {
       const r = await page.evaluate(([c, d, u]) => {
-        $("st-count").textContent = nf(c); $("st-down").textContent = nf(d); $("st-up").textContent = nf(u); fitStats();
+        $("st-count").textContent = nfk(c); $("st-down").textContent = nfk(d); $("st-up").textContent = nfk(u); fitStats();
         const box = document.querySelector(".home-hero .stats"), right = box.getBoundingClientRect().right;
         const rect = (el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); };
         const cols = [...box.querySelectorAll(".stat")].map((s) => [rect(s.querySelector("b")), rect(s.querySelector("span"))]);
@@ -115,3 +115,16 @@ for (const width of [375, 393]) {
     await page.close();
   });
 }
+
+// Victor (7 déc.) : sur la carte de l'accueil, les gros nombres s'écrivent en court, comme sur Instagram.
+test("accueil : 48K, 12,5K, 1,4M au lieu du chiffre exact", async () => {
+  const page = await open();
+  const out = await page.evaluate(() => [1252, 9999, 10000, 12560, 48026, 148026, 1480260].map(nfk));
+  assert.deepEqual(out, ["1\u202f252", "9\u202f999", "10K", "12,5K", "48K", "148K", "1,4M"]);
+  await page.setInputFiles("#file", [root + "tests/fixtures/petit-compte/followers_1.json"]);
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  const shown = await page.evaluate(() => { state.snapshots.at(-1).count = 48026; render(); return [$("st-count").textContent, $("st-count").getAttribute("aria-label")]; });
+  assert.equal(shown[0], "48K");
+  assert.equal(shown[1], (48026).toLocaleString("fr-FR"), "VoiceOver lit le chiffre exact");
+  await page.close();
+});
