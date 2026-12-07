@@ -34,12 +34,12 @@ if (!window.ZYEUTO_APP) {
 </script>
 <style>
   html.web-off body > *:not(#web-off) { display: none !important; }
-  #icloud-offer { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 12, 14, .45); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
-  #icloud-offer .ico-card { width: 100%; max-width: 420px; box-sizing: border-box; background: var(--surface, #fff); color: var(--ink, #2e2328); border-radius: 24px; padding: 24px 20px 16px; text-align: center; font-family: var(--round, -apple-system, sans-serif); }
-  #icloud-offer .ico-ic svg { width: 44px; height: 44px; fill: none; stroke: var(--rose-ink, #8e4552); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  #icloud-offer h2 { font-size: 21px; margin: 8px 0 8px; }
-  #icloud-offer p { color: var(--muted, #7d6e74); font-size: 15.5px; line-height: 1.45; margin: 0 0 18px; }
-  #icloud-offer .btn { display: block; width: 100%; margin-top: 8px; font-size: 16px; padding: 14px 16px; border-radius: 14px; }
+  :is(#icloud-offer, #restore-ask) { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 12, 14, .45); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  :is(#icloud-offer, #restore-ask) .ico-card { width: 100%; max-width: 420px; box-sizing: border-box; background: var(--surface, #fff); color: var(--ink, #2e2328); border-radius: 24px; padding: 24px 20px 16px; text-align: center; font-family: var(--round, -apple-system, sans-serif); }
+  :is(#icloud-offer, #restore-ask) .ico-ic svg { width: 44px; height: 44px; fill: none; stroke: var(--rose-ink, #8e4552); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  :is(#icloud-offer, #restore-ask) h2 { font-size: 21px; margin: 8px 0 8px; }
+  :is(#icloud-offer, #restore-ask) p { color: var(--muted, #7d6e74); font-size: 15.5px; line-height: 1.45; margin: 0 0 18px; }
+  :is(#icloud-offer, #restore-ask) .btn { display: block; width: 100%; margin-top: 8px; font-size: 16px; padding: 14px 16px; border-radius: 14px; }
   #web-off { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 24px; background: #faf5f5; color: #2e2328; font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   #web-off img { border-radius: 22px; margin-bottom: 20px; }
   #web-off h1 { font-size: 24px; margin: 0 0 10px; }
@@ -5456,7 +5456,7 @@ async function restoreBackup(f) {
   try {
     data = JSON.parse(await f.text());
     // Anciennes copies (avant le sceau) : nom d'app d'avant le renommage, fichier .json.
-    if (data && data.app === "zieuton" && data.kind === "icloud") return restoreICloud(data);
+    if (data && data.app === "zieuton" && data.kind === "icloud") return (await confirmReplace(typeof data.imports === "number" ? data.imports : null)) ? restoreICloud(data) : undefined;
     const legacy = data && (data.app === "zyeuto" || data.app === "abo-insta") && data.version === 1;
     const sealed = data && data.app === "zieuton" && data.kind === "sauvegarde" && data.version === 2 && typeof data.seal === "string";
     if (!legacy && !sealed) throw new Error();
@@ -5475,6 +5475,7 @@ async function restoreBackup(f) {
   leaveDemo(true);
   const restoredNames = Object.keys(s.followers);
   if (s.snapshots.length && isOtherAccount(restoredNames)) return flash("Cette sauvegarde vient d'un autre compte Instagram que celui affiché. Va dans Réglages → Mon compte : passe sur ce compte ou ajoute-le, puis restaure à nouveau.", "err");
+  if (!(await confirmReplace(s.snapshots.length))) return;
   state = s;
   rememberAccount(restoredNames);
   if (typeof data.avatar === "string" && data.avatar.startsWith("data:image/")) setAvatar(data.avatar);
@@ -5482,6 +5483,35 @@ async function restoreBackup(f) {
   render();
   await save();
   flash(`Historique restauré : ${s.snapshots.length} import${s.snapshots.length > 1 ? "s" : ""}.`, "ok");
+}
+// Restaurer une copie par-dessus un historique existant : on demande d'abord. Un vieux fichier choisi par erreur
+// effaçait sans prévenir les imports plus récents, et la sauvegarde iCloud suivait 2 s plus tard (perdus partout).
+// Accepté : l'historique remplacé est aussi gardé à part dans IndexedDB (« kept:remplace:… »), au cas où.
+function confirmReplace(nNew) {
+  const n = state.snapshots.length;
+  if (!n || DEMO) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const d = document.createElement("div");
+    d.id = "restore-ask";
+    const older = typeof nNew === "number" && nNew < n;
+    d.innerHTML = `<div class="ico-card" role="dialog" aria-modal="true" aria-labelledby="ra-t">
+      <div class="ico-ic" aria-hidden="true">${ICONS.warn}</div>
+      <h2 id="ra-t">Remplacer ton historique&nbsp;?</h2>
+      <p>Ce téléphone a ${plural(n, "import", "imports")}${typeof nNew === "number" ? `, cette copie ${nNew > 1 ? `en a ${nNew}` : nNew === 1 ? "en a 1" : "n'en a aucun"}` : ""}. ${older ? "Les imports plus récents seront remplacés par ceux de la copie." : "Ton historique actuel sera remplacé par celui de la copie."}</p>
+      <button class="btn primary" id="ra-yes" type="button">Remplacer par la copie</button>
+      <button class="btn ghost" id="ra-no" type="button">Garder mon historique</button>
+    </div>`;
+    document.body.append(d);
+    haptic("light");
+    const done = (ok) => {
+      d.remove();
+      if (ok && store.db) store.set("kept:remplace:" + Date.now(), JSON.parse(JSON.stringify(state))).catch((e) => logError("keep-replaced", e));
+      resolve(ok);
+    };
+    $("ra-yes").onclick = () => done(true);
+    $("ra-no").onclick = () => done(false);
+    d.addEventListener("click", (e) => { if (e.target === d) done(false); });
+  });
 }
 // ---------- Sauvegarde iCloud automatique (app iPhone, version 6 et plus) ----------
 // Après chaque enregistrement, tout le téléphone (les 3 comptes, réglages, zieuteurs, jeux) part dans l'iCloud
@@ -7173,7 +7203,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1235";
+const BUILD = "2026-12-07-1443";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
