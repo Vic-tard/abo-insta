@@ -204,3 +204,22 @@ for (const [w, h] of [[375, 667], [375, 812], [390, 844]]) {
     await page.close();
   });
 }
+
+// Tournée 10 (plusieurs comptes) : sur iPhone SE, la pastille « Compte 2 · … » en haut à droite cachait la bulle du zieuteur.
+test("plusieurs comptes sur iPhone SE : la pastille du compte ne cache pas la bulle du zieuteur", async () => {
+  const page = await open();
+  await page.evaluate(async () => { prefs.me = { name: "Marie" }; savePrefs(); await addAccount(); prefs.me = { name: "Jean-Baptiste" }; savePrefs(); renderAll(); });
+  const states = [
+    () => { prefs.welcomed = false; gfIntro = false; },
+    () => { prefs.welcomed = true; gfIntro = false; },
+    () => { prefs.requestedAt = new Date(Date.now() - 2 * 3600e3).toISOString(); prefs.igOpened = true; },
+  ];
+  for (const s of states) {
+    const r = await page.evaluate(`(${s})(); savePrefs(); render(); renderGuided();
+      (() => { const a = $("gf-acct").getBoundingClientRect(), b = document.querySelector("#gf .bb-hero .bb-bub").getBoundingClientRect(), go = document.querySelector("#gf .bb-go").getBoundingClientRect();
+        return { gap: Math.round(b.top - a.bottom), go: Math.round(go.bottom) }; })()`);
+    assert.ok(r.gap >= -4, `bulle sous la pastille (écart ${r.gap} px)`);
+    assert.ok(r.go <= 667, `bouton principal à l'écran (${r.go})`);
+  }
+  await page.close();
+});

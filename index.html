@@ -2525,6 +2525,10 @@ if (!window.ZYEUTO_APP) {
   .gf.bb .gf-backbtn svg { width: 20px; height: 20px; stroke-width: 2.6; }
   .gf.bb .gf-top { position: absolute; left: 14px; right: 14px; top: 0; z-index: 4; margin: 0; }
   .gf.bb .gf-top .gf-backbtn { position: static; }
+  /* Plusieurs comptes : la pastille du compte, en haut à droite, ne cache ni la bulle du zieuteur ni le titre. */
+  .gf.bb .gf-top ~ .bb-hb { padding-top: calc(clamp(24px, 3.6svh, 58px) + 18px); }
+  .gf.bb .gf-top ~ .vz { padding-top: calc(clamp(26px, 5.4svh, 58px) + 18px); }
+  @media (max-height: 740px) { .gf.bb .gf-top ~ .bb-hb, .gf.bb .gf-top ~ .vz { padding-top: 34px; } .gf.bb .gf-top ~ .bb-scr:not(.bb-hb) .bb-hero .bb-bub { margin-top: 16px; } }
   .gf.bb .gf-acct { background: var(--bb-card); border: 0; color: var(--bb-ink); font-family: var(--bb-f); font-weight: 800; box-shadow: 0 4px 10px var(--bb-sh2); }
   .gf.va.bb .gf-head { display: flex; position: absolute; right: 14px; top: 0; z-index: 4; }
   .gf.va.bb .gf-head img, .gf.va.bb .gf-head b { display: none; }
@@ -7166,7 +7170,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1158";
+const BUILD = "2026-12-07-1220";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
