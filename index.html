@@ -4705,11 +4705,11 @@ function fitStats() {
   box.style.removeProperty("--st-k");
   if (!box.clientWidth) return;
   const rect = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
-  // Trop serré : un texte sort de la carte, ou moins de 10 px entre deux colonnes (chiffres ou libellés).
+  // Trop serré : un texte sort de la carte, ou moins de 8 px entre deux colonnes (chiffres ou libellés).
   const tight = () => {
     const cols = [...box.querySelectorAll(".stat")].map((st) => [rect(st.querySelector("b")), rect(st.querySelector("span"))]);
     const right = box.getBoundingClientRect().right;
-    return cols.some(([b, s], i) => Math.max(b.right, s.right) > right + 1 || (i && (b.left - cols[i - 1][0].right < 10 || s.left - cols[i - 1][1].right < 10)));
+    return cols.some(([b, s], i) => Math.max(b.right, s.right) > right + 1 || (i && (b.left - cols[i - 1][0].right < 8 || s.left - cols[i - 1][1].right < 8)));
   };
   for (let k = 0.95; tight() && k >= 0.5; k -= 0.05) box.style.setProperty("--st-k", k.toFixed(2));
 }
@@ -7061,7 +7061,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-0856";
+const BUILD = "2026-12-07-0907";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
