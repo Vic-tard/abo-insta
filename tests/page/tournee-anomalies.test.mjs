@@ -82,3 +82,49 @@ test("Apparence : Automatique n'a pas la même icône que Sombre", async () => {
   assert.notEqual(auto, dark);
   await page.close();
 });
+
+// Tournée 2 (7 déc.) : gros comptes. À 48 026 abonnés, « DÉPARTS » et « ARRIVÉES » se touchaient ;
+// avec 1 250 départs, les chiffres se collaient et sortaient de la carte. Les chiffres rétrécissent pour garder de l'air.
+for (const width of [375, 393]) {
+  test(`accueil, gros compte : les trois chiffres tiennent dans la carte avec de l'air (${width} px)`, async () => {
+    const page = await browser.newPage({ viewport: { width, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+    await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+    await page.goto("file://" + root + "index.html");
+    await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+    await page.setInputFiles("#file", [root + "tests/fixtures/petit-compte/followers_1.json"]);
+    await page.waitForFunction(() => state.snapshots.length === 1);
+    await page.evaluate(() => document.querySelectorAll(".fullpage:not([hidden]),#first:not([hidden])").forEach((e) => e.hidden = true));
+    await page.evaluate(() => document.fonts.ready);
+    for (const [c, d, u] of [[1252, 11, 17], [48026, 25, 51], [48026, 1250, 980], [148026, 25, 51], [1480260, 25600, 31200]]) {
+      const r = await page.evaluate(([c, d, u]) => {
+        $("st-count").textContent = nfk(c); $("st-down").textContent = nfk(d); $("st-up").textContent = nfk(u); fitStats();
+        const box = document.querySelector(".home-hero .stats"), right = box.getBoundingClientRect().right;
+        const rect = (el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); };
+        const cols = [...box.querySelectorAll(".stat")].map((s) => [rect(s.querySelector("b")), rect(s.querySelector("span"))]);
+        return {
+          out: cols.some(([b, s]) => Math.max(b.right, s.right) > right + 1),
+          gap: Math.min(...[1, 2].flatMap((i) => [cols[i][0].left - cols[i - 1][0].right, cols[i][1].left - cols[i - 1][1].right])),
+          k: box.style.getPropertyValue("--st-k"),
+        };
+      }, [c, d, u]);
+      assert.equal(r.out, false, `${c}/${d}/${u} : un chiffre sort de la carte`);
+      assert.ok(r.gap >= 7, `${c}/${d}/${u} : colonnes collées (${r.gap.toFixed(1)} px)`);
+      // Compte normal : taille inchangée, ou à peine réduite selon les polices de la machine.
+      if (c === 1252) assert.ok(r.k === "" || +r.k >= 0.9, `compte normal trop réduit (${r.k})`);
+    }
+    await page.close();
+  });
+}
+
+// Victor (7 déc.) : sur la carte de l'accueil, les gros nombres s'écrivent en court, comme sur Instagram.
+test("accueil : 48K, 12,5K, 1,4M au lieu du chiffre exact", async () => {
+  const page = await open();
+  const out = await page.evaluate(() => [1252, 9999, 10000, 12560, 48026, 148026, 1480260].map(nfk));
+  assert.deepEqual(out, ["1\u202f252", "9\u202f999", "10K", "12,5K", "48K", "148K", "1,4M"]);
+  await page.setInputFiles("#file", [root + "tests/fixtures/petit-compte/followers_1.json"]);
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  const shown = await page.evaluate(() => { state.snapshots.at(-1).count = 48026; render(); return [$("st-count").textContent, $("st-count").getAttribute("aria-label")]; });
+  assert.equal(shown[0], "48K");
+  assert.equal(shown[1], (48026).toLocaleString("fr-FR"), "VoiceOver lit le chiffre exact");
+  await page.close();
+});

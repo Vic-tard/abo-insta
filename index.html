@@ -2807,10 +2807,10 @@ if (!window.ZYEUTO_APP) {
 
   /* Carte des chiffres : écrin prune, chiffres en Titan */
   html.bbx .home-hero { background: var(--cat-prune); border-radius: 30px; box-shadow: 0 16px 32px rgb(69 28 49 / .3); }
-  html.bbx .home-hero .stat b { font: 400 30px/1.05 var(--bb-t); letter-spacing: 0; color: #FBE6EE; }
+  html.bbx .home-hero .stat b { font: 400 calc(30px * var(--st-k, 1))/1.05 var(--bb-t); letter-spacing: 0; color: #FBE6EE; white-space: nowrap; }
   html.bbx .home-hero .stat:first-child b { color: #FBE6EE; }
   html.bbx .home-hero .stat.down b { color: #FF9C8A; } html.bbx .home-hero .stat.up b { color: #8FE3BF; }
-  html.bbx .home-hero .stat > span { color: rgb(251 230 238 / .7); font-weight: 900; }
+  html.bbx .home-hero .stat > span { color: rgb(251 230 238 / .7); font-weight: 900; font-size: calc(11px * var(--st-k, 1)); white-space: nowrap; }
   html.bbx .home-hero .caption { color: rgb(251 230 238 / .85); font-weight: 700; }
   html.bbx .home-hero .ring { background: #F2A8C6; }
   html.bbx .home-hero .ring.is-plus { background: linear-gradient(135deg, #f6c95a, #fff1b8); } /* rond doré de Zieuton Plus : la règle rose au-dessus l'écrasait */
@@ -3297,8 +3297,8 @@ if (!window.ZYEUTO_APP) {
     html.bbx .hh-bub { right: 118px; }
     html.bbx .home-hero .profile { gap: 12px; }
     html.bbx .home-hero .ring { width: 64px; height: 64px; }
-    html.bbx .home-hero .stat b { font-size: 23px; }
-    html.bbx .home-hero .stat > span { font-size: 9.5px; letter-spacing: .02em; }
+    html.bbx .home-hero .stat b { font-size: calc(23px * var(--st-k, 1)); }
+    html.bbx .home-hero .stat > span { font-size: calc(9.5px * var(--st-k, 1)); letter-spacing: .02em; }
   }
   /* Réponses en grand (Oui/Non, Moi/l'autre) : un long pseudo reste dans sa carte */
   html.bbx #quiz .qz-opt.big .txt { font-size: 18px; min-width: 0; max-width: 100%; }
@@ -4589,6 +4589,14 @@ const DF_LONG = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short
 const fmtDate = (iso) => DF_LONG.format(new Date(iso));
 const fmtShort = (iso) => DF_SHORT.format(new Date(iso));
 const nf = (n) => n.toLocaleString("fr-FR");
+// Gros nombres en court, comme Instagram (Victor, 7 déc.) : 48 026 → 48K, 12 560 → 12,5K, 1 480 260 → 1,4M. En dessous de 10 000 : le chiffre exact.
+// Arrondi vers le bas, pour ne jamais annoncer plus que la réalité.
+function nfk(n) {
+  const a = Math.abs(n), cut = (v) => (Math.floor(v * 10) / 10).toLocaleString("fr-FR", { maximumFractionDigits: v >= 100 ? 0 : 1 });
+  if (a < 10000) return nf(n);
+  const t = a >= 1e6 ? cut(a / 1e6) + "M" : (a >= 1e5 ? nf(Math.floor(a / 1000)) : cut(a / 1000)) + "K";
+  return (n < 0 ? "−" : "") + t;
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const profileUrl = (u) => `https://www.instagram.com/${encodeURIComponent(u)}/`;
 
@@ -4602,9 +4610,12 @@ function render() {
   const snaps = state.snapshots;
   const last = snaps[snaps.length - 1];
   const compared = snaps.length >= 2;
-  $("st-count").textContent = last ? nf(last.count) : "–";
-  $("st-down").textContent = compared ? nf(last.unfollows) : "–";
-  $("st-up").textContent = compared ? nf(last.follows) : "–";
+  $("st-count").textContent = last ? nfk(last.count) : "–";
+  $("st-down").textContent = compared ? nfk(last.unfollows) : "–";
+  $("st-up").textContent = compared ? nfk(last.follows) : "–";
+  // Le chiffre exact reste lu par VoiceOver.
+  $("st-count").setAttribute("aria-label", last ? nf(last.count) : "");
+  fitStats();
   let cap;
   if (loading) cap = "Chargement de ton historique…";
   else if (!last) cap = "Aucun import pour l'instant.";
@@ -4696,6 +4707,24 @@ function openList(t) {
 }
 document.querySelectorAll("[data-list]").forEach((b) => b.addEventListener("click", () => openList(b.dataset.list)));
 
+// Gros comptes (48 026 abonnés, 1 250 départs…) : les chiffres de l'accueil se chevauchaient et sortaient de la carte.
+// On réduit ensemble chiffres et libellés jusqu'à ce que les trois colonnes tiennent, avec un peu d'air entre elles.
+function fitStats() {
+  const box = document.querySelector(".home-hero .stats");
+  if (!box) return;
+  box.style.removeProperty("--st-k");
+  if (!box.clientWidth) return;
+  const rect = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+  // Trop serré : un texte sort de la carte, ou moins de 8 px entre deux colonnes (chiffres ou libellés).
+  const tight = () => {
+    const cols = [...box.querySelectorAll(".stat")].map((st) => [rect(st.querySelector("b")), rect(st.querySelector("span"))]);
+    const right = box.getBoundingClientRect().right;
+    return cols.some(([b, s], i) => Math.max(b.right, s.right) > right + 1 || (i && (b.left - cols[i - 1][0].right < 8 || s.left - cols[i - 1][1].right < 8)));
+  };
+  for (let k = 0.95; tight() && k >= 0.5; k -= 0.05) box.style.setProperty("--st-k", k.toFixed(2));
+}
+addEventListener("resize", fitStats);
+if (document.fonts) document.fonts.ready.then(fitStats).catch((e) => logError("fit-stats", e));
 // Petite courbe décorative des abonnés (fond de la carte d'accueil, Mes imports).
 function renderSpark(svg, snaps, W = 300, H = 60) {
   if (!svg) return;
@@ -7042,7 +7071,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-0836";
+const BUILD = "2026-12-07-0908";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
