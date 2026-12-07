@@ -82,3 +82,35 @@ test("Apparence : Automatique n'a pas la même icône que Sombre", async () => {
   assert.notEqual(auto, dark);
   await page.close();
 });
+
+// Tournée 2 (7 déc.) : gros comptes. À 48 026 abonnés, « DÉPARTS » et « ARRIVÉES » se touchaient ;
+// avec 1 250 départs, les chiffres se collaient et sortaient de la carte. Les chiffres rétrécissent pour garder de l'air.
+for (const width of [375, 393]) {
+  test(`accueil, gros compte : les trois chiffres tiennent dans la carte avec de l'air (${width} px)`, async () => {
+    const page = await browser.newPage({ viewport: { width, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+    await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+    await page.goto("file://" + root + "index.html");
+    await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+    await page.setInputFiles("#file", [root + "tests/fixtures/petit-compte/followers_1.json"]);
+    await page.waitForFunction(() => state.snapshots.length === 1);
+    await page.evaluate(() => document.querySelectorAll(".fullpage:not([hidden]),#first:not([hidden])").forEach((e) => e.hidden = true));
+    await page.evaluate(() => document.fonts.ready);
+    for (const [c, d, u] of [[1252, 11, 17], [48026, 25, 51], [48026, 1250, 980], [148026, 25, 51]]) {
+      const r = await page.evaluate(([c, d, u]) => {
+        $("st-count").textContent = nf(c); $("st-down").textContent = nf(d); $("st-up").textContent = nf(u); fitStats();
+        const box = document.querySelector(".home-hero .stats"), right = box.getBoundingClientRect().right;
+        const rect = (el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); };
+        const cols = [...box.querySelectorAll(".stat")].map((s) => [rect(s.querySelector("b")), rect(s.querySelector("span"))]);
+        return {
+          out: cols.some(([b, s]) => Math.max(b.right, s.right) > right + 1),
+          gap: Math.min(...[1, 2].flatMap((i) => [cols[i][0].left - cols[i - 1][0].right, cols[i][1].left - cols[i - 1][1].right])),
+          k: box.style.getPropertyValue("--st-k"),
+        };
+      }, [c, d, u]);
+      assert.equal(r.out, false, `${c}/${d}/${u} : un chiffre sort de la carte`);
+      assert.ok(r.gap >= 9, `${c}/${d}/${u} : colonnes collées (${r.gap.toFixed(1)} px)`);
+      if (c === 1252) assert.equal(r.k, "", "compte normal : taille inchangée");
+    }
+    await page.close();
+  });
+}
