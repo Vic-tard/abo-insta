@@ -1649,14 +1649,16 @@ final class MetaViewController: UIViewController {
             return true;
           };
           // Une phrase visible, dans un petit bloc de texte (pas toute la page, pas un texte caché ni hors de l'écran).
-          var seeText = function (re) {
+          // Build 36 (iPhone, 7 déc.) : « max » laisse lire un bloc plus long (texte du captcha d'un seul tenant), et « anywhere »
+          // accepte une phrase affichée mais sortie de l'écran (consigne du code poussée en haut quand le clavier s'ouvre).
+          var seeText = function (re, max, anywhere) {
             var els = document.querySelectorAll('h1,h2,h3,[role=heading],[role=alert],span,div,p');
             for (var i = 0; i < els.length; i++) {
               var el = els[i];
               if (el.childElementCount > 4) continue;
               var t = low(el);
-              if (t.length > 300 || !re.test(t.replace(HINT, ' '))) continue;
-              if (vis(el) && shown(el)) return true;
+              if (t.length > (max || 300) || !re.test(t.replace(HINT, ' '))) continue;
+              if ((anywhere ? !ghost(el) : vis(el)) && shown(el)) return true;
             }
             return false;
           };
@@ -1690,7 +1692,7 @@ final class MetaViewController: UIViewController {
             var codeIn = Array.prototype.some.call(document.querySelectorAll('input[autocomplete="one-time-code"],input[name*="code" i],input[aria-label*="code" i],input[placeholder*="code" i]'), vis);
             // FOU-144 (iPhone, 3 déc., vidéo 13 h 13, 1:00) : la case du code WhatsApp n'a ni nom ni aide en attribut (son libellé « Code »
             // est posé par-dessus, comme pour l'e-mail). Une case de texte visible ET une phrase claire qui demande le code suffisent.
-            if (!codeIn && !login && emailField() && seeText(CODEASK)) codeIn = true;
+            if (!codeIn && !login && emailField() && seeText(CODEASK, 300, true)) codeIn = true;
             var code = '';
             // FOU-121 P2 : code refusé ou expiré (C6), seulement quand une case pour le code est là.
             var codebad = codeIn && !login && seeText(BADCODE);
@@ -1703,7 +1705,7 @@ final class MetaViewController: UIViewController {
             // FOU-121 P2 (C7) : validation sur un autre appareil, sans case à remplir. Phrase claire et visible seulement.
             if (!code && !login && seeText(APPROVE)) code = 'approve';
             // FOU-144 : captcha « Je ne suis pas un robot », puis la page « Nous allons maintenant vous rediriger ».
-            var captcha = login || code ? '' : (captchaFrame() || seeText(ROBOT)) ? 'robot' : seeText(REDIRECT) ? 'wait' : '';
+            var captcha = login || code ? '' : (captchaFrame() || seeText(ROBOT, 1500)) ? 'robot' : seeText(REDIRECT) ? 'wait' : '';
             // Export encore « En attente » chez Instagram (FOU-115) : vu sur la page d'accueil de l'export.
             var pending = !login && !code && /en attente|en préparation|pending|in progress|preparing/.test((document.body.innerText || '').toLowerCase());
             // Fenêtre des cookies d'Instagram (FOU-121) : reconnue à ses deux boutons.

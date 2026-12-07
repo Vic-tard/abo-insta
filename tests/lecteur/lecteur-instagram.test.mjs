@@ -555,3 +555,16 @@ test("FOU-144 (build 32, 4 déc.) : l'ancien écran resté transparent par-dessu
   assert.equal(s.screen, "");
   assert.equal(s.captcha, "");
 });
+
+// Build 36 (iPhone, 7 déc.) : deux « Je ne reconnais pas encore cet écran » de trop pendant la vraie demande d'export.
+test("build 36 : captcha reconnu dès son texte, avant que la case de Google n'arrive", async () => {
+  const s = await stateOf("captcha-texte-avant-case.html");
+  assert.equal(s.captcha, "robot");
+  assert.equal(s.login, false);
+});
+
+test("build 36 : code WhatsApp toujours reconnu quand le clavier fait défiler la consigne hors de l'écran", async () => {
+  const s = await stateOf("code-whatsapp-clavier-ouvert.html");
+  assert.equal(s.code, "whatsapp");
+  assert.equal(s.captcha, "");
+});
