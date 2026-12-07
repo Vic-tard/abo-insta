@@ -57,6 +57,27 @@ test("gratuit : départ et 1re comparaison offerts, puis une mise à jour par mo
   assert.deepEqual(page.errors, []);
 });
 
+test("gratuit : supprimer le dernier import ou effacer l'historique ne redonne pas de comparaison gratuite", async () => {
+  const page = await app();
+  for (const k of [0, 1]) await imp(page, k);
+  // « Supprimer le dernier import » : 1 import reste, la comparaison du mois a déjà été faite.
+  await page.evaluate(() => dropLastImport());
+  assert.equal(await page.evaluate(() => canUpdateFree()), false);
+  assert.match(await page.textContent("#plus-mini-s"), /^Prochaine offerte dans 3[01] jours$/);
+  const again = await imp(page, 2);
+  assert.equal(again.n, 1); assert.equal(again.plus, true);
+  await page.evaluate(() => closePlus());
+  // « Effacer l'historique » : le 1er import (rien à comparer) reste offert, pas la comparaison suivante.
+  await page.evaluate(async () => { state = emptyState(); await save(); renderAll(); });
+  assert.equal((await imp(page, 3)).n, 1);
+  assert.equal((await imp(page, 4)).plus, true);
+  await page.evaluate(() => closePlus());
+  // Un mois plus tard : de nouveau offerte.
+  await page.evaluate(() => { prefs.lastFreeAt = new Date(Date.now() - 32 * 864e5).toISOString(); savePrefs(); renderAll(); });
+  assert.equal((await imp(page, 5)).n, 2);
+  assert.deepEqual(page.errors, []);
+});
+
 test("Plus pris pendant l'attente : le fichier s'importe à la fermeture de l'écran doré ; fin d'abonnement = limite de retour", async () => {
   const page = await app();
   for (const k of [0, 1]) await imp(page, k);
