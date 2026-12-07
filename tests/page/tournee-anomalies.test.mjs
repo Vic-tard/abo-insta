@@ -128,3 +128,17 @@ test("accueil : 48K, 12,5K, 1,4M au lieu du chiffre exact", async () => {
   assert.equal(shown[1], (48026).toLocaleString("fr-FR"), "VoiceOver lit le chiffre exact");
   await page.close();
 });
+
+// Tournée 3 (7 déc.) : « Mes pronostics » restait lilas clair en mode sombre, alors que la roue passe en prune.
+test("Mes pronostics suit le mode sombre (et reste lilas en clair)", async () => {
+  const bg = async (scheme) => {
+    const page = await open(scheme);
+    const r = await page.evaluate(() => { enterDemo(); openProno(); return getComputedStyle($("prono-page")).backgroundImage; });
+    await page.close();
+    return r;
+  };
+  assert.match(await bg("light"), /238, 232, 253/, "clair : dégradé lilac inchangé");
+  const dark = await bg("dark");
+  assert.doesNotMatch(dark, /238, 232, 253/, "sombre : plus de fond lilas clair");
+  assert.match(dark, /46, 33, 71/);
+});
