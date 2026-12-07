@@ -253,3 +253,35 @@ test("restaurer une vieille copie demande confirmation et garde l'historique rem
   assert.equal(kept.length, 1, "historique remplacé gardé à part");
   await page.close();
 });
+
+// Tournée 12 : l'app coupée pile pendant un changement de compte laissait l'historique d'un compte sous le nom d'un
+// autre ; au changement suivant, il écrasait la copie rangée de l'autre compte (imports perdus).
+test("app coupée pendant un changement de compte : chaque historique retrouve son compte au démarrage", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+  await page.route("http://zieuton.test/**", (r) => r.fulfill({ path: root + "index.html", contentType: "text/html" }));
+  await page.goto("http://zieuton.test/index.html");
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  await page.evaluate(async () => {
+    const mk = (b, n) => { const f = {}; for (let i = 0; i < n; i++) f[b + i] = 1600000000 - i; return f; };
+    prefs.welcomed = true; prefs.me = { name: "Marie" };
+    await recordSnapshot(mk("m", 120), null, "2026-11-01T10:00:00Z", "a"); await recordSnapshot(mk("m", 118), null, "2026-11-20T10:00:00Z", "b");
+    rememberAccount(Object.keys(mk("m", 118))); await save(); savePrefs();
+    await addAccount(); prefs.me = { name: "Jean" }; savePrefs();
+    await recordSnapshot(mk("j", 60), null, "2026-11-05T10:00:00Z", "c"); rememberAccount(Object.keys(mk("j", 60))); await save();
+    // Retour sur Marie, mais l'app est « coupée » juste après l'écriture des réglages : l'historique principal reste celui de Jean.
+    await parkState("a2", state);
+    const to = accts().find((a) => a.id === "a1"); swapPersonal(curAcct(), to); prefs.acctCur = "a1"; savePrefs();
+  });
+  await page.reload();
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  const r = await page.evaluate(async () => {
+    const shown = { cur: prefs.acctCur, me: prefs.me.name, n: state.snapshots.length, first: Object.keys(state.followers)[0] };
+    await goAccount("a2");
+    return { shown, other: { me: prefs.me.name, n: state.snapshots.length, first: Object.keys(state.followers)[0] } };
+  });
+  assert.deepEqual(r.shown, { cur: "a1", me: "Marie", n: 2, first: "m0" });
+  assert.deepEqual(r.other, { me: "Jean", n: 1, first: "j0" });
+  await ctx.close();
+});

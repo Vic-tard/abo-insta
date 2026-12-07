@@ -4157,6 +4157,9 @@ async function save() {
   if (DEMO) return;
   let ok = false;
   state.v = STATE_V;
+  // À qui est cet historique : si l'app est coupée pile pendant un changement de compte, le démarrage remet chaque
+  // historique à sa place au lieu de montrer (puis ranger) celui d'un compte sous le nom d'un autre.
+  if (prefs.acctCur) state.acct = prefs.acctCur;
   try { await store.set("state", state); ok = true; } catch (e) { logError("save-idb", e); }
   lsSet(state);
   try { localStorage.getItem(LS_KEY) && (ok = true); } catch { /* normal : stockage du navigateur indisponible */ }
@@ -4533,7 +4536,7 @@ const acctLabel = (a) => { const n = acctMe(a).name, c = `Compte ${accts().index
 let demoParked = {};
 async function parkState(id, s) {
   if (DEMO) { demoParked[id] = s; return; }
-  s.v = STATE_V;
+  s.v = STATE_V; s.acct = id;
   try { await store.set("acct:" + id, s); } catch (e) { logError("park-idb", e); }
   lsWrite("abo-state-" + id, s);
 }
@@ -4583,6 +4586,19 @@ async function deleteAccount() {
   }
   renderAll();
   return true;
+}
+// Au démarrage : l'historique principal appartient-il bien au compte affiché ? L'app coupée entre l'écriture des réglages
+// (compte affiché) et celle de l'historique laissait l'historique d'un compte sous le nom d'un autre ; au changement de
+// compte suivant, il écrasait la copie rangée de l'autre (imports perdus). On le range chez son vrai compte, et on sort
+// celui du compte affiché.
+async function fixStateOwner() {
+  const owner = state.acct, cur = prefs.acctCur;
+  if (DEMO || !owner || !cur || owner === cur || !accts().some((a) => a.id === owner) || !accts().some((a) => a.id === cur)) return;
+  logError("state-owner", new Error(`historique de ${owner} sous ${cur} : remis en place`));
+  const parked = await unparkState(owner);
+  if (state.snapshots.length >= parked.snapshots.length) await parkState(owner, state);
+  state = await unparkState(cur);
+  await save();
 }
 // Nouveau compte (un ami sur ce téléphone) : il devra prendre son propre Plus dès son 1er import. Le compte affiché est rangé.
 async function addAccount() {
@@ -7203,7 +7219,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1443";
+const BUILD = "2026-12-07-1951";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -9703,6 +9719,7 @@ render();
   if (best) state = best;
   if (best && best !== idb) { try { state.v = STATE_V; await store.set("state", state); } catch (e) { logError("start-idb-save", e); } }
   if (best && (!ls || ls.snapshots.length !== best.snapshots.length)) lsSet(state);
+  await fixStateOwner();
   // Demande à Safari de ne pas effacer les données du site.
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch { /* normal : simple demande, le navigateur peut refuser */ }
 
