@@ -183,3 +183,24 @@ test("« Passe par l'app » sur iPhone SE : « C'est fait, la suite » reste à 
   for (const [s, b] of bottoms) assert.ok(b <= 667, `étape ${s} : bouton à ${Math.round(b)} px (écran 667)`);
   await page.close();
 });
+
+for (const [w, h] of [[375, 667], [375, 812], [390, 844]]) {
+  test(`« Zieuton en haut » : note « ville au hasard » + schéma « Pourquoi ? », boutons à l'écran (${w}×${h})`, async () => {
+    const page = await browser.newPage({ viewport: { width: w, height: h }, locale: "fr-FR", reducedMotion: "reduce" });
+    await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+    await page.goto("file://" + root + "index.html");
+    await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+    const intro = await page.evaluate(() => { prefs.welcomed = true; gfIntro = true; render(); renderGuided(); return [$("gf-via").getBoundingClientRect().bottom, document.querySelector(".bb-rap-note").textContent]; });
+    assert.ok(intro[0] <= h, `« Ça coince ? » à ${Math.round(intro[0])} px`);
+    assert.match(intro[1], /C'était moi/);
+    await page.click("#gf-why");
+    const why = await page.evaluate(() => [$("gf-why-ok").getBoundingClientRect().bottom, document.querySelector(".vz").textContent]);
+    assert.ok(why[0] <= h, `« Compris » à ${Math.round(why[0])} px`);
+    assert.match(why[1], /porte de ton opérateur/);
+    assert.match(why[1], /Rien ne passe par Zieuton/);
+    assert.doesNotMatch(why[1], /serveur/i);
+    await page.click("#gf-why-ok");
+    assert.ok(await page.evaluate(() => !!$("gf-meta") && !gfWhy));
+    await page.close();
+  });
+}

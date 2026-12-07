@@ -2574,7 +2574,9 @@ if (!window.ZYEUTO_APP) {
   .gf.bb .bb-cards small { display: block; margin-top: 5px; font: 800 14.5px/1.3 var(--bb-f); color: #fff; }
   .gf.bb .bb-pl .bb-go { min-height: 92px; font-size: 34px; border-radius: 32px; }
   /* Zieuton en haut, Instagram en bas */
-  .bb-hb { padding-top: clamp(30px, 6.8svh, 58px); }
+  .bb-hb { padding-top: clamp(24px, 3.6svh, 58px); }
+  /* La note « ville au hasard » prend un peu de place : les blocs se resserrent pour que « Ouvrir Instagram » reste à l'écran. */
+  .gf.bb .bb-hb .bb-tel { margin-top: clamp(12px, 1.6svh, 16px); } .gf.bb .bb-hb .bb-rap { margin-top: clamp(12px, 1.6svh, 14px); }
   .gf.bb .bb-hb .bb-t1 { font-size: 32px; line-height: 1.06; }
   .gf.bb .bb-tel { flex: none; width: 262px; margin: clamp(14px, 2.6svh, 22px) auto 0; border-radius: 38px; background: #451C31; padding: 10px; box-shadow: 0 18px 34px rgb(69 28 49 / .26); }
   .gf.bb .bb-tel-h { position: relative; height: 132px; border-radius: 30px 30px 8px 8px; background: linear-gradient(180deg, #FBE6EE, #F3C6D6); overflow: hidden; }
@@ -2607,6 +2609,41 @@ if (!window.ZYEUTO_APP) {
   .gf.bb .bb-rap > div { display: flex; align-items: center; gap: 13px; border-radius: 22px; padding: 12px 16px 12px 12px; color: #fff; box-shadow: 0 10px 20px rgb(69 28 49 / .16); }
   .gf.bb .bb-rap > div:nth-child(1) { background: var(--bb-coral); rotate: -.8deg; }
   .gf.bb .bb-rap > div:nth-child(2) { background: var(--bb-lilac); rotate: .7deg; }
+  /* Alerte « nouvelle connexion » d'Instagram : la ville est devinée d'après l'adresse du réseau (souvent fausse). Tournée du 7 déc. */
+  /* « Pourquoi une ville au hasard ? » (7 déc.) : toi → ton opérateur → sa porte internet, et l'alerte d'Instagram au bout. */
+  .gf.bb .bb-rap-note .bb-link { display: inline; min-height: 0; padding: 0; margin: 0; font: inherit; font-weight: 900; color: var(--bb-acc); text-decoration: underline; }
+  .gf.bb .vz { padding: clamp(26px, 5.4svh, 58px) 18px 0; }
+  .gf.bb .vz > .vz-rep { margin-bottom: auto; } .gf.bb .vz > .bb-t1 { margin-top: auto !important; }
+  .gf.bb .vz .bb-t1 { margin: 0; text-align: center; font-size: 30px; line-height: 1.06; }
+  .gf.bb .vz-tel { flex: none; margin: clamp(14px, 2.6svh, 24px) 2px 0; border-radius: 34px; background: #451C31; padding: 9px; box-shadow: 0 18px 34px rgb(69 28 49 / .26); }
+  .gf.bb .vz-haut { position: relative; height: 108px; border-radius: 26px 26px 8px 8px; background: linear-gradient(180deg, #FBE6EE, #F3C6D6); overflow: hidden; }
+  .gf.bb .vz-haut .bb-hero { position: absolute; left: 16px; bottom: 0; --w: 96px; margin: 0; }
+  .gf.bb .vz-haut .bb-mur2 { position: absolute; left: 0; right: 0; bottom: -1px; height: 24px; z-index: 2; border-radius: 12px 12px 0 0; background: linear-gradient(180deg, #5E2C47, #3B162B); box-shadow: inset 0 2px 0 rgb(255 255 255 / .16); }
+  .gf.bb .vz-dit { position: absolute; right: 12px; top: 16px; width: 150px; background: #FFF7FA; color: #451C31; border-radius: 16px; padding: 8px 11px; font: 900 14px/1.2 var(--bb-f); box-shadow: 0 6px 14px rgb(69 28 49 / .14); }
+  .gf.bb .vz-dit::after { content: ""; position: absolute; left: -5px; bottom: 14px; width: 12px; height: 12px; background: #FFF7FA; border-radius: 3px; transform: rotate(45deg); }
+  .gf.bb .vz-bas { position: relative; margin-top: 4px; border-radius: 8px 8px 26px 26px; background: #FFF7FA; padding: 14px 10px 16px; }
+  .gf.bb .vz-alerte { position: relative; width: fit-content; max-width: 76%; margin: 0 0 16px auto; background: #fff; color: #1c1c1e; border: 1px solid #ECDDE4; border-radius: 16px; padding: 8px 12px 9px; font: 600 13.5px/1.25 -apple-system, system-ui, sans-serif; box-shadow: 0 8px 18px rgb(69 28 49 / .12); }
+  .gf.bb .vz-alerte small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8a8a8e; margin-bottom: 2px; }
+  .gf.bb .vz-alerte b { color: #C2412D; }
+  .gf.bb .vz-alerte::after { content: ""; position: absolute; right: 44px; bottom: -7px; width: 12px; height: 12px; background: #fff; border-right: 1px solid #ECDDE4; border-bottom: 1px solid #ECDDE4; transform: rotate(45deg); }
+  .gf.bb .vz-trajet { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 0; list-style: none; }
+  .gf.bb .vz-trajet::before { content: ""; position: absolute; left: 16.6%; right: 16.6%; top: 25px; height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--bb-coral), var(--bb-lilac), var(--bb-mint)); }
+  .gf.bb .vz-trajet li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
+  .gf.bb .vz-trajet i { width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 4px solid #FFF7FA; margin-bottom: 4px; box-shadow: 0 6px 14px rgb(69 28 49 / .18); }
+  .gf.bb .vz-trajet li:nth-child(1) i { background: var(--bb-coral); } .gf.bb .vz-trajet li:nth-child(2) i { background: var(--bb-lilac); } .gf.bb .vz-trajet li:nth-child(3) i { background: var(--bb-mint); }
+  .gf.bb .vz-trajet svg { width: 24px; height: 24px; }
+  .gf.bb .vz-trajet b { font: 900 13.5px/1.15 var(--bb-f); color: #451C31; }
+  .gf.bb .vz-trajet small { font: 800 12px/1.2 var(--bb-f); color: #8A5A72; }
+  .gf.bb .vz-trajet li:nth-child(3) small { color: #C2412D; }
+  .gf.bb .vz-dit2 { margin: clamp(14px, 2.6svh, 22px) 8px 0; text-align: center; font: 800 15px/1.4 var(--bb-f); color: var(--bb-ink2); text-wrap: balance; }
+  .gf.bb .vz-dit2 b { color: var(--bb-ink); font-weight: 900; }
+  .gf.bb .vz-rep { margin: 10px 0 auto; text-align: center; font: 900 15px var(--bb-f); color: var(--bb-ink); }
+  .gf.bb .vz-pill { display: inline-block; margin-left: 4px; padding: 6px 14px; border-radius: 10px; background: #0064E0; color: #fff; font: 700 14px -apple-system, system-ui, sans-serif; }
+  @media (max-height: 740px) {
+    .gf.bb .vz { padding-top: 16px; } .gf.bb .vz .bb-t1 { font-size: 25px; } .gf.bb .vz-haut { height: 92px; } .gf.bb .vz-haut .bb-hero { --w: 82px; }
+    .gf.bb .vz-dit { top: 12px; } .gf.bb .vz-bas { padding: 10px 8px 12px; } .gf.bb .vz-alerte { margin-bottom: 12px; } .gf.bb .vz-dit2 { font-size: 13.5px; margin-top: 10px; } .gf.bb .vz-rep { margin-top: 8px; }
+  }
+  .gf.bb .bb-rap-note { margin: 10px 14px 0; font: 700 13px/1.35 var(--bb-f); color: var(--bb-ink2); text-align: center; text-wrap: balance; } .gf.bb .bb-rap-note b { color: var(--bb-ink); font-weight: 900; }
   .gf.bb .bb-rap i { width: 42px; height: 42px; border-radius: 14px; flex: none; display: flex; align-items: center; justify-content: center; background: #FFF7FA; font: 400 20px var(--bb-f); font-style: normal; }
   .gf.bb .bb-rap i svg { width: 21px; height: 21px; fill: none; stroke: #B83A26; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .gf.bb .bb-rap b { display: block; font: 400 18px/1.1 var(--bb-t); }
@@ -6763,6 +6800,7 @@ let gfLeftAt = 0, gfOnReturn = null;
 const BB_FINGER = `<svg viewBox="0 0 24 24"><path d="M10 9.5V4a2 2 0 0 0-4 0v10l-1.6-1.6a2 2 0 0 0-2.8 2.8l3.6 3.6C6.7 20.3 8.6 22 12 22h2a8 8 0 0 0 8-8v-3a2 2 0 0 0-4 0v-1a2 2 0 0 0-4 0v-1a2 2 0 0 0-4 0z" fill="#FFF7FA" stroke="#451C31" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 10v2M18 11v2M10 9.5V12" stroke="#451C31" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 // Écran « Zieuton en haut, Instagram en bas », entre le plan et Instagram (FOU-121).
 let gfIntro = false;
+let gfWhy = false;   // « Pourquoi une ville au hasard ? » : le schéma de l'alerte « nouvelle connexion » (7 déc.)
 let gmTick = null;
 // Refonte FOU-131 : « Plus d'infos » ouvert sur l'attente (gardé quand l'écran se redessine).
 let gwInfo = false;
@@ -6857,6 +6895,28 @@ function renderGuided() {
       <p class="lead">Ensuite, ouvre l'app depuis sa nouvelle icône : la suite t'attend là-bas.</p>
       <div class="gf-foot"><button class="alt" id="gf-stay" type="button">Je préfère rester dans Safari</button></div>`;
     $("gf-stay").onclick = () => { prefs.stayInSafari = true; savePrefs(); render(); };
+  } else if (step === "insta" && metaInApp() && gfIntro && gfWhy) {
+    // Victor, 7 déc. : l'alerte « Nouvelle connexion près de [ville lointaine] » inquiète. Instagram ne voit que l'adresse
+    // internet de l'opérateur (sa « porte vers internet »), souvent dans une autre ville. La connexion part de l'iPhone :
+    // aucun serveur Zieuton entre les deux (WKWebView qui ouvre instagram.com directement).
+    gfOnReturn = null;
+    body.innerHTML = `<div class="bb-scr vz${bbFresh("why")}">
+      <h2 class="bb-t1${A(.1)}" id="gf-title">Pourquoi une ville <br><span>au hasard&nbsp;?</span></h2>
+      <div class="vz-tel${A(.35)}">
+        <div class="vz-haut">${bbHero("p02", "", "Le zieuteur.")}<span class="bb-mur2"></span><span class="vz-dit">Instagram devine, il ne sait pas&nbsp;!</span></div>
+        <div class="vz-bas">
+          <div class="vz-alerte${A(1.1)}"><small>Instagram</small>Nouvelle connexion près de <b>Marseille</b>&nbsp;?</div>
+          <ol class="vz-trajet" aria-label="Le trajet de ta connexion">
+            <li class="${A(.5)}"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 18h2"/></svg></i><b>Toi</b><small>chez toi</small></li>
+            <li class="${A(.7)}"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10v11M8.5 21h7M12 10l-3.5 11M12 10l3.5 11"/><circle cx="12" cy="8" r="1.4" fill="#fff"/><path d="M8.3 4.6a5 5 0 0 0 0 6.8M15.7 4.6a5 5 0 0 1 0 6.8"/></svg></i><b>Ton opérateur</b><small>4G ou box</small></li>
+            <li class="${A(.9)}"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21h14M7 21V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5V21"/><circle cx="14" cy="12.5" r="1.1" fill="#fff"/></svg></i><b>Sa porte internet</b><small>à Marseille</small></li>
+          </ol>
+        </div>
+      </div>
+      <p class="vz-dit2${A(1.3)}">Instagram voit <b>la porte de ton opérateur</b>, pas où tu es. Rien ne passe par Zieuton&nbsp;: c'est bien toi.</p>
+      <p class="vz-rep${A(1.5)}">Réponds <span class="vz-pill">C'était moi</span></p>
+      <div class="gf-foot bb-foot${A(1.7)}"><button class="bb-go" id="gf-why-ok" type="button">Compris</button></div></div>`;
+    $("gf-why-ok").onclick = () => { gfWhy = false; haptic("light"); renderGuided(); };
   } else if (step === "insta" && metaInApp() && gfIntro) {
     // Juste avant Instagram : comment l'écran sera partagé, le mot de passe, les cookies (FOU-121).
     // Le doigt touche deux fois la partie Instagram puis disparaît (une seule fois, pas en boucle).
@@ -6873,10 +6933,12 @@ function renderGuided() {
         <div class="${A(1.4)}"><i>${ICON.lock}</i><span><b>Mot de passe</b><small>Il reste chez Instagram.</small></span></div>
         <div class="${A(1.8)}"><i aria-hidden="true">🍪</i><span><b>Cookies&nbsp;?</b><small>Refuse les cookies optionnels.</small></span></div>
       </div>
+      <p class="bb-rap-note${A(2.1)}"><b>Alerte d'une ville au hasard&nbsp;?</b> C'est normal, réponds «&nbsp;C'était moi&nbsp;». <button class="bb-link" id="gf-why" type="button">Pourquoi&nbsp;?</button></p>
       <div class="gf-foot bb-foot${A(2.3)}"><button class="bb-go" id="gf-meta" type="button">Ouvrir Instagram</button>
         <button class="bb-link" id="gf-via" type="button">Ça coince&nbsp;? Passe par l'app Instagram</button></div></div>`;
     // On reste sur cet écran : en revenant d'Instagram sans avoir fini, une touche suffit pour y retourner.
     $("gf-meta").onclick = wkGo;
+    $("gf-why").onclick = () => { gfWhy = true; haptic("light"); renderGuided(); $("gf").scrollTo?.({ top: 0 }); };
   } else if (step === "insta" && metaInApp()) {
     // App iPhone : Instagram s'ouvre DANS Zieuton, avec le bandeau qui montre où toucher (comme « Mettre à jour »).
     gfOnReturn = null;
@@ -7068,6 +7130,7 @@ function renderGuided() {
     bk.onclick = () => {
       if (closes) { setRepeat(false); return render(); }
       if (step === "install") prefs.welcomed = false;
+      else if (step === "insta" && gfIntro && gfWhy) gfWhy = false;
       else if (step === "insta" && gfIntro) gfIntro = false;
       else if (step === "insta") { if (needsInstall) delete prefs.stayInSafari; else prefs.welcomed = false; }
       savePrefs(); render();
@@ -7103,7 +7166,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1023";
+const BUILD = "2026-12-07-1158";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
