@@ -1518,6 +1518,12 @@ final class MetaViewController: UIViewController {
           var DLNAME = /^(télécharger|download)$/;
           var BTN = 'button,a,[role=button]';
           var lit = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          // FOU-158 : une case de texte dans la page, à l'écran ou plus bas (pas au-dessus, pas transparente, pas réduite à rien).
+          var textBoxBelow = function () {
+            return Array.prototype.some.call(document.querySelectorAll('input:not([type=password]):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])'), function (el) {
+              return lit(el) && el.getBoundingClientRect().bottom > 0 && !ghost(el);
+            });
+          };
           // Build 27 (iPhone du 30 nov., 12 h 19) : le diagnostic disait « 2 prêts (expire sans date) » et « 1 en attente… ligne du jour
           // vue false » alors que « Demandée le 30/11/2026 » était à l'écran. La date peut être la 2e ligne d'un même bloc
           // (« Exporter vers Appareil · Une fois · JSON » puis, à la ligne, « Expire le … ») : on cherche la LIGNE qui commence
@@ -1692,7 +1698,9 @@ final class MetaViewController: UIViewController {
             var codeIn = Array.prototype.some.call(document.querySelectorAll('input[autocomplete="one-time-code"],input[name*="code" i],input[aria-label*="code" i],input[placeholder*="code" i]'), vis);
             // FOU-144 (iPhone, 3 déc., vidéo 13 h 13, 1:00) : la case du code WhatsApp n'a ni nom ni aide en attribut (son libellé « Code »
             // est posé par-dessus, comme pour l'e-mail). Une case de texte visible ET une phrase claire qui demande le code suffisent.
-            if (!codeIn && !login && emailField() && seeText(CODEASK, 300, true)) codeIn = true;
+            // FOU-158 (même vidéo T3, de 0:49 à 0:53) : avant le clavier, la grande illustration WhatsApp pousse la case « Code » sous
+            // le bas de l'écran ; le bandeau disait « Créer une exportation ». Une vraie case de texte dans la page, même plus bas, suffit.
+            if (!codeIn && !login && (emailField() || textBoxBelow()) && seeText(CODEASK, 300, true)) codeIn = true;
             var code = '';
             // FOU-121 P2 : code refusé ou expiré (C6), seulement quand une case pour le code est là.
             var codebad = codeIn && !login && seeText(BADCODE);

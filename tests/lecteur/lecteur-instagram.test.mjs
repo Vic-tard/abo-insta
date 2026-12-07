@@ -568,3 +568,8 @@ test("build 36 : code WhatsApp toujours reconnu quand le clavier fait défiler l
   assert.equal(s.code, "whatsapp");
   assert.equal(s.captcha, "");
 });
+
+test("FOU-158 : case Code sous le bas de l'écran", async () => {
+  const s = await stateOf("code-whatsapp-case-sous-ecran.html");
+  assert.equal(s.code, "whatsapp");
+});
