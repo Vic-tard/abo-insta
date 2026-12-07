@@ -5227,10 +5227,12 @@ async function commit(takenAt) {
   const waitingReq = reqPending() ? prefs.requestedAt : null;
   const gainsBefore = JSON.stringify(Object.fromEntries(GAIN_KEYS.map((k) => [k, prefs[k]])));
   const prev = state.snapshots[state.snapshots.length - 1];
+  // Décidé AVANT d'enregistrer : le 1er import est offert (rien à comparer), la suite dépend du mois.
+  const free = canUpdateFree();
   try {
     const r = await recordSnapshot(pending.followers, pending.following, takenAt, pending.source);
     // Version gratuite : une mise à jour par mois. Le fichier est gardé, il s'importe dès que Plus est pris.
-    if ((r.status === "ok" || r.status === "first") && !canUpdateFree()) {
+    if ((r.status === "ok" || r.status === "first") && !free) {
       state = JSON.parse(before);
       plusWaiting = { pending, takenAt };
       $("sheet").hidden = true;
@@ -7171,7 +7173,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1223";
+const BUILD = "2026-12-07-1235";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7287,7 +7289,9 @@ function canUpdateFree() {
   // Sur le site (hors app), rien n'est vendu : pas de limite pour l'instant.
   if (!storeApp() || hasPlus()) return true;
   if (guestAcct()) return false;
-  if (state.snapshots.length < 2) return true;
+  // Le 1er import (rien à comparer) est toujours offert. Ensuite, dès qu'une comparaison gratuite a été faite
+  // (lastFreeAt), une par mois : supprimer le dernier import ou effacer l'historique ne redonne pas de comparaison gratuite.
+  if (!state.snapshots.length) return true;
   const next = nextFreeAt();
   return !next || Date.now() >= next.getTime();
 }
@@ -7422,9 +7426,9 @@ function renderPlusMini() {
   if (guestAcct()) { $("plus-mini-bar").hidden = true; $("plus-mini-s").textContent = acctMe(curAcct()).name ? `Ce compte (${acctMe(curAcct()).name}) a besoin de son Plus` : "Ce compte a besoin de son propre Plus"; return; }
   // La version gratuite reste dite : où on en est, et quand revient la prochaine mise à jour offerte.
   $("plus-mini-s").textContent = n === 0 ? "Gratuit pour commencer, puis 1 par mois"
-    : n === 1 ? "Ta comparaison est offerte"
+    : n === 1 && !next ? "Ta comparaison est offerte"
     : canUpdateFree() ? "Ta mise à jour du mois est offerte" : `Prochaine offerte dans ${freeLeft(next)}`;
-  const waiting = n >= 2 && !canUpdateFree();
+  const waiting = n >= 1 && !canUpdateFree();
   $("plus-mini-bar").hidden = !waiting;
   if (waiting) $("plus-mini-bar").firstElementChild.style.width = `${Math.round(freeLeftPart(next) * 100)}%`;
 }
