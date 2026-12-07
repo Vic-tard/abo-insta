@@ -3183,6 +3183,27 @@ if (!window.ZYEUTO_APP) {
   html.bbx .cb-thumb { box-shadow: 0 4px 12px rgb(69 28 49 / .3), inset 0 0 0 5px #451C31; }
   html.bbx .cb-track::before { background: rgb(255 255 255 / .6); }
   html.bbx #prono-page .qz-bub, html.bbx #wheel-page .qz-bub { background: #FFF7FA; color: #451C31; }
+  /* Mes pronostics restait lilas clair en mode sombre (tournée du 7 déc.) : même traitement que la roue. */
+  @media (prefers-color-scheme: dark) {
+    html.bbx:not([data-theme="light"]) #prono-page.bilan.fullpage { background: linear-gradient(175deg, #2E2147 0%, #1B1229 100%); }
+    html.bbx:not([data-theme="light"]) #prono-page .fp-head p, html.bbx:not([data-theme="light"]) #prono-page .card { color: #FBE6EE; }
+    html.bbx:not([data-theme="light"]) #prono-page .fp-back { background: #3A2D5C; color: #FBE6EE; }
+    html.bbx:not([data-theme="light"]) #prono-page .cb-hint, html.bbx:not([data-theme="light"]) #prono-page .cb-ends { color: #C9B8F0; }
+    html.bbx:not([data-theme="light"]) #prono-page .cb-track::before { background: rgb(201 184 240 / .25); }
+    html.bbx:not([data-theme="light"]) #prono-page .cb-fill { background: #C9B8F0; }
+    html.bbx:not([data-theme="light"]) #prono-page .cb-thumb { box-shadow: 0 4px 12px rgb(0 0 0 / .35), inset 0 0 0 5px #C9B8F0; }
+    html.bbx:not([data-theme="light"]) #prono-page .qz-go { background: #FBE6EE !important; color: #451C31 !important; box-shadow: 0 10px 22px rgb(0 0 0 / .3) !important; }
+    html.bbx:not([data-theme="light"]) #prono-page .qz-ghost { background: #3A2D5C; color: #FBE6EE; }
+  }
+  html.bbx[data-theme="dark"] #prono-page.bilan.fullpage { background: linear-gradient(175deg, #2E2147 0%, #1B1229 100%); }
+  html.bbx[data-theme="dark"] #prono-page .fp-head p, html.bbx[data-theme="dark"] #prono-page .card { color: #FBE6EE; }
+  html.bbx[data-theme="dark"] #prono-page .fp-back { background: #3A2D5C; color: #FBE6EE; }
+  html.bbx[data-theme="dark"] #prono-page .cb-hint, html.bbx[data-theme="dark"] #prono-page .cb-ends { color: #C9B8F0; }
+  html.bbx[data-theme="dark"] #prono-page .cb-track::before { background: rgb(201 184 240 / .25); }
+  html.bbx[data-theme="dark"] #prono-page .cb-fill { background: #C9B8F0; }
+  html.bbx[data-theme="dark"] #prono-page .cb-thumb { box-shadow: 0 4px 12px rgb(0 0 0 / .35), inset 0 0 0 5px #C9B8F0; }
+  html.bbx[data-theme="dark"] #prono-page .qz-go { background: #FBE6EE !important; color: #451C31 !important; box-shadow: 0 10px 22px rgb(0 0 0 / .3) !important; }
+  html.bbx[data-theme="dark"] #prono-page .qz-ghost { background: #3A2D5C; color: #FBE6EE; }
   html.bbx #pg-stats .sc-t { font-size: 16.5px; }
 
   /* ---------- Mon zieuteur : les accessoires gagnés restent bien visibles ---------- */
@@ -7071,7 +7092,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-0908";
+const BUILD = "2026-12-07-0919";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
