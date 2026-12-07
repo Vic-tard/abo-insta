@@ -1,0 +1,84 @@
+// Tournée d'anomalies du 7 déc. (navigateur, iPhone SE 375 × 667, clair et sombre) : petits défauts de la page.
+// 1. Mes records : le podium blanc était invisible sur le rond rose pâle.
+// 2. « C'est ton départ ! » : « Qui ne me suit pas en retour ? » touchait les bords du bouton.
+// 3. « Import impossible » : ancienne police, et message technique (« fichier JSON valide »).
+// 4. Mes imports : « Supprimer le dernier import » restait proposé alors qu'il n'y avait plus d'import.
+// 5. Apparence : « Automatique » avait la même lune que « Sombre ».
+// Lancer : npm run test:lecteur.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+async function open(colorScheme = "light") {
+  const page = await browser.newPage({ viewport: { width: 375, height: 667 }, locale: "fr-FR", colorScheme, reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    window.ZYEUTO_APP = { version: 13, embedded: true };
+    window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } };
+  });
+  await page.goto("file://" + root + "index.html");
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  return page;
+}
+
+for (const scheme of ["light", "dark"]) {
+  test(`Mes records : le podium se voit sur le rond (${scheme})`, async () => {
+    const page = await open(scheme);
+    const fills = await page.evaluate(() => {
+      openRecords();
+      return [...document.querySelectorAll("#rec-hero .rec-ring svg rect")].map((r) => getComputedStyle(r).fill);
+    });
+    assert.ok(fills.length >= 3);
+    for (const f of fills) assert.notEqual(f, "rgb(255, 255, 255)", "podium blanc sur fond rose pâle");
+    await page.close();
+  });
+}
+
+test("« Qui ne me suit pas en retour ? » tient dans son bouton sur un iPhone SE", async () => {
+  const page = await open();
+  const r = await page.evaluate(() => {
+    openFirst(12); $("first-notback").hidden = false;
+    const b = $("first-notback"), range = document.createRange(); range.selectNodeContents(b);
+    const t = range.getBoundingClientRect(), box = b.getBoundingClientRect(), pad = parseFloat(getComputedStyle(b).paddingLeft);
+    return { left: t.left - box.left, right: box.right - t.right, pad };
+  });
+  assert.ok(r.left >= r.pad - 1 && r.right >= r.pad - 1, `le texte touche le bord : ${JSON.stringify(r)}`);
+  await page.close();
+});
+
+test("Mauvais fichier : titre « Import impossible » en police de titre, message sans jargon", async () => {
+  const page = await open();
+  await page.setInputFiles("#file", [root + "tests/fixtures/pas-du-json.txt"]);
+  await page.waitForFunction(() => $("pv-count").textContent === "Import impossible");
+  const r = await page.evaluate(() => ({ font: getComputedStyle($("pv-count")).fontFamily, err: $("pv-err").textContent }));
+  assert.match(r.font, /Zt Titan/);
+  assert.doesNotMatch(r.err, /JSON/);
+  assert.match(r.err, /n'est pas un fichier d'export Instagram/);
+  await page.close();
+});
+
+test("Mes imports : rien à supprimer quand il n'y a aucun import", async () => {
+  const page = await open();
+  await page.setInputFiles("#file", [root + "tests/fixtures/petit-compte/followers_1.json"]);
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  await page.evaluate(() => openStPage("imports-page"));
+  assert.equal(await page.evaluate(() => $("drop-row").hidden), false, "avec un import : on peut le supprimer");
+  await page.evaluate(async () => { $("drop-last").click(); $("drop-yes").click(); });
+  await page.waitForFunction(() => state.snapshots.length === 0);
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => $("drop-row").hidden), true, "plus d'import : plus de bouton Supprimer");
+  await page.close();
+});
+
+test("Apparence : Automatique n'a pas la même icône que Sombre", async () => {
+  const page = await open();
+  const [auto, dark] = await page.evaluate(() => ["auto", "dark"].map((k) => document.querySelector(`[data-theme-pick="${k}"] svg`).innerHTML));
+  assert.notEqual(auto, dark);
+  await page.close();
+});

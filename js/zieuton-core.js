@@ -44,7 +44,7 @@ function parseAccounts(data) {
 function parseJsonText(text, label) {
   const t = text.replace(/^﻿/, "").trimStart();
   if (t.startsWith("<")) throw new Error(`${label} est au format HTML. Refais l'export Instagram en choisissant le format JSON.`);
-  try { return JSON.parse(t); } catch { throw new Error(`${label} n'est pas un fichier JSON valide.`); }
+  try { return JSON.parse(t); } catch { throw new Error(`${label} n'est pas un fichier d'export Instagram. Choisis le .zip que tu as téléchargé depuis Instagram.`); }
 }
 const FOLLOWERS_RE = /(^|\/)followers(_\d+)?\.json$/;
 const FOLLOWING_RE = /(^|\/)following\.json$/;
