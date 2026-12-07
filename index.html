@@ -2731,6 +2731,8 @@ if (!window.ZYEUTO_APP) {
     .gf.bb .bb-go, .gf.bb .bb-wl .bb-go, .gf.bb .bb-pl .bb-go, .gf.bb .bb-hb .bb-go, .gf.bb .bb-at .bb-go { min-height: 68px; font-size: 24px; border-radius: 24px; }
     .gf.bb .bb-va0 .bb-go, .gf.bb .bb-at .bb-go { font-size: 21px; } .gf.bb .bb-wl .bb-go { font-size: 28px; } .gf.bb .bb-sec { min-height: 48px; } .gf.bb .bb-foot { padding-top: 10px; }
     .gf.bb .bb-capt { margin-top: 64px; } .gf.bb .bb-fin .gf-how li { padding-block: 8px; font-size: 13.5px; }
+    /* iPhone SE : une capture haute poussait « C'est fait, la suite » sous le bas de l'écran. La carte rétrécit (zieuteur compris) pour que tout tienne. Tournée du 7 déc. */
+    .gf.bb .bb-vas .bb-capt { width: min(100%, calc((100svh - 470px) * var(--r, 9) + 20px)); margin-inline: auto; }
   }
   .gf.bb .gf-in { overflow-x: clip; }
   @media (max-width: 340px) {
@@ -6578,7 +6580,7 @@ function renderViaApp() {
     const [r, rx, ry, rw, rh] = SHOT[x.img];
     const fx = rw > 50 ? rx + rw * .72 : rx + rw * .6, fy = ry + rh * .45;
     body.innerHTML = `<div class="bb-scr bb-vas${fresh}"><div class="bb-haut">${back}${bar}</div>
-      <div class="bb-capt">
+      <div class="bb-capt" style="--r:${r}">
         <span class="bb-peek" role="img" aria-label="Le zieuteur, sa loupe à la main.">${bbImg("p07")}</span>
         <div class="bb-carte"><figure class="shot" id="va-fig" style="aspect-ratio:${r}">
           <img src="${asset(`guide/${x.img}.jpg`)}" alt="" draggable="false"><i class="sh-ring" style="left:${rx}%;top:${ry}%;width:${rw}%;height:${rh}%"></i>
@@ -7101,7 +7103,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1016";
+const BUILD = "2026-12-07-1023";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------

@@ -172,3 +172,14 @@ test("les boutons dorés Plus (« Continuer avec l'année », « Trop bien ») g
   for (const f of fams) assert.match(f, /Zt Titan/);
   await page.close();
 });
+
+test("« Passe par l'app » sur iPhone SE : « C'est fait, la suite » reste à l'écran à chaque étape", async () => {
+  const page = await open();
+  const bottoms = await page.evaluate(() => {
+    const out = [];
+    for (let s = 1; s < VA_LAST; s++) { prefs.viaApp = { at: Date.now(), step: s }; openViaApp(); out.push([s, $("va-next").getBoundingClientRect().bottom]); closeViaApp(); }
+    return out;
+  });
+  for (const [s, b] of bottoms) assert.ok(b <= 667, `étape ${s} : bouton à ${Math.round(b)} px (écran 667)`);
+  await page.close();
+});
