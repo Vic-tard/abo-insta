@@ -4132,11 +4132,12 @@ function lsRead(key) {
 const lsGet = () => lsRead(LS_KEY);
 // Écrit la copie de secours. Trop gros même en copie légère : on retire l'ancienne copie (elle prendrait la place
 // des réglages). Un échec d'écriture est noté dans le journal (avant : il passait inaperçu).
+// Rend true seulement si la copie de CET historique vient d'être écrite.
 function lsWrite(key, s) {
   let txt;
-  try { txt = lsCopyText(s); } catch (e) { logError("ls-copy", e); return; }
-  try { if (txt === null) localStorage.removeItem(key); else localStorage.setItem(key, txt); }
-  catch (e) { logError("ls-write", e); }
+  try { txt = lsCopyText(s); } catch (e) { logError("ls-copy", e); return false; }
+  try { if (txt === null) { localStorage.removeItem(key); return false; } localStorage.setItem(key, txt); return true; }
+  catch (e) { logError("ls-write", e); return false; }
 }
 const lsSet = (s) => lsWrite(LS_KEY, s);
 
@@ -4161,9 +4162,10 @@ async function save() {
   // historique à sa place au lieu de montrer (puis ranger) celui d'un compte sous le nom d'un autre.
   if (prefs.acctCur) state.acct = prefs.acctCur;
   try { await store.set("state", state); ok = true; } catch (e) { logError("save-idb", e); }
-  lsSet(state);
-  try { localStorage.getItem(LS_KEY) && (ok = true); } catch { /* normal : stockage du navigateur indisponible */ }
-  showStorageBanner(ok ? "" : "<strong>Ce navigateur n'enregistre rien</strong> (navigation privée ?). Sauvegarde une copie après chaque import.");
+  // FOU-169 : une ANCIENNE copie ne compte pas. Stockage plein, l'import semblait enregistré puis disparaissait au
+  // redémarrage, sans aucun message.
+  if (lsSet(state)) ok = true;
+  showStorageBanner(ok ? "" : "<strong>Zieuton n'arrive pas à enregistrer</strong> (stockage plein ou navigation privée ?). Libère de la place, puis sauvegarde une copie.");
   renderBackup();  icloudQueue();
 }
 
@@ -7225,7 +7227,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-08-0451";
+const BUILD = "2026-12-08-0751";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
