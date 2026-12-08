@@ -336,3 +336,47 @@ test("date de l'export dans le futur (faute de frappe) : refusée, sinon elle bl
   assert.equal(r.n, 2, "l'export suivant s'importe normalement");
   await page.close();
 });
+
+test("gros compte : une lecture IndexedDB ratée au démarrage n'écrase plus l'historique complet par la copie légère", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+  await page.route("http://zieuton.test/**", (r) => r.fulfill({ path: root + "index.html", contentType: "text/html" }));
+  const ready = () => page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  await page.goto("http://zieuton.test/index.html"); await ready();
+  // 6 imports de 40 000 abonnés : trop gros pour la copie complète, localStorage n'a que la copie légère (dernier import).
+  await page.evaluate(async () => {
+    prefs.welcomed = true; savePrefs();
+    const mk = (n, off) => { const f = {}; for (let i = 0; i < n; i++) f["compte_assez_long_" + (i + off)] = 1600000000 - i; return f; };
+    for (let k = 0; k < 6; k++) await recordSnapshot(mk(40000, k * 400), null, new Date(Date.UTC(2026, 5 + k, 1)).toISOString(), "e" + k);
+    await save();
+  });
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("abo-state")).lite), true);
+  const idbState = () => page.evaluate(() => new Promise((res) => {
+    const r = store.db.transaction("kv").objectStore("kv").openCursor(IDBKeyRange.only("state"));
+    r.onsuccess = () => res(r.result ? r.result.value.snapshots.length : null);
+  }));
+  // Lecture de « state » ratée N fois à chaque lancement (erreur passagère de WebKit).
+  await page.addInitScript(() => {
+    let left = Number(sessionStorage.getItem("fails") || 0); const g = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (k) { if (k === "state" && left-- > 0) throw new DOMException("Connection to Indexed Database server lost", "UnknownError"); return g.call(this, k); };
+  });
+  // Une seule fois : Zieuton réessaie et retrouve les 6 imports.
+  await page.evaluate(() => sessionStorage.setItem("fails", "1"));
+  await page.reload(); await ready();
+  assert.equal(await page.evaluate(() => state.snapshots.length), 6);
+  // Tout le lancement : il montre la copie légère et prévient, mais n'écrase rien, même après un import.
+  await page.evaluate(() => sessionStorage.setItem("fails", "99"));
+  await page.reload(); await ready();
+  const r = await page.evaluate(async () => {
+    const f = {}; for (let i = 0; i < 39990; i++) f["compte_assez_long_" + (i + 2400)] = 1600000000 - i;
+    await recordSnapshot(f, null, "2026-12-01T10:00:00Z", "e6"); await save();
+    return { banner: $("storage-banner").hidden ? "" : $("storage-banner").textContent };
+  });
+  assert.match(r.banner, /n'a pas pu lire tout ton historique/);
+  assert.equal(await idbState(), 6, "l'historique complet est intact dans IndexedDB");
+  await page.evaluate(() => sessionStorage.setItem("fails", "0"));
+  await page.reload(); await ready();
+  assert.equal(await page.evaluate(() => state.snapshots.length), 6);
+  await ctx.close();
+});

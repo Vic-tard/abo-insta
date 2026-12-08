@@ -4154,6 +4154,8 @@ function setSync(kind, text) {
 }
 function showStorageBanner(html) { $("storage-banner").innerHTML = html; $("storage-banner").hidden = !html; }
 
+// FOU-171 : vrai si IndexedDB n'a pas pu être lu au démarrage (voir plus bas) : on n'y écrit rien jusqu'à la relance.
+let idbUnread = false;
 async function save() {
   if (DEMO) return;
   let ok = false;
@@ -4161,11 +4163,11 @@ async function save() {
   // À qui est cet historique : si l'app est coupée pile pendant un changement de compte, le démarrage remet chaque
   // historique à sa place au lieu de montrer (puis ranger) celui d'un compte sous le nom d'un autre.
   if (prefs.acctCur) state.acct = prefs.acctCur;
-  try { await store.set("state", state); ok = true; } catch (e) { logError("save-idb", e); }
+  if (!idbUnread) { try { await store.set("state", state); ok = true; } catch (e) { logError("save-idb", e); } }
   // FOU-169 : une ANCIENNE copie ne compte pas. Stockage plein, l'import semblait enregistré puis disparaissait au
   // redémarrage, sans aucun message.
   if (lsSet(state)) ok = true;
-  showStorageBanner(ok ? "" : "<strong>Zieuton n'arrive pas à enregistrer</strong> (stockage plein ou navigation privée ?). Libère de la place, puis sauvegarde une copie.");
+  showStorageBanner(idbUnread ? "<strong>Zieuton n'a pas pu lire tout ton historique.</strong> Rien n'est perdu : ferme complètement l'app, puis rouvre-la." : ok ? "" : "<strong>Zieuton n'arrive pas à enregistrer</strong> (stockage plein ou navigation privée ?). Libère de la place, puis sauvegarde une copie.");
   renderBackup();  icloudQueue();
 }
 
@@ -5563,7 +5565,7 @@ function icloudCheck(fresh) {
 // Un import quelque part sur ce téléphone (le compte affiché ou un compte rangé).
 const phoneHasData = () => state.snapshots.length > 0 || accts().some((a) => a.n > 0);
 function icloudQueue() {
-  if (DEMO || loading || !icloudApp()) return;
+  if (DEMO || loading || !icloudApp() || idbUnread) return;
   // Build 34 (6 déc.) : un téléphone vide n'écrit JAMAIS dans iCloud. Juste après une réinstallation, iCloud peut mettre
   // plus de 30 s à rendre la sauvegarde : l'app croyait n'en avoir aucune et l'écrasait avec un historique vide.
   if (!phoneHasData()) return;
@@ -5571,7 +5573,7 @@ function icloudQueue() {
   icloudTimer = setTimeout(icloudSend, 2500);
 }
 async function icloudSend() {
-  if (DEMO || !icloudApp() || !phoneHasData()) return;
+  if (DEMO || !icloudApp() || !phoneHasData() || idbUnread) return;
   if (icloudBusy) { icloudAgain = true; return; }
   icloudBusy = true;
   try {
@@ -7236,7 +7238,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-08-1051";
+const BUILD = "2026-12-08-1352";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -9729,18 +9731,28 @@ document.addEventListener("click", (e) => {
 setSync("wait", "Chargement…");
 render();
 (async () => {
-  let idb = null;
-  try {
-    await store.open();
-    idb = readState(await store.get("state"), "state");
-    const a = await store.get("avatar");
-    if (!avatar && typeof a === "string") setAvatar(a);
-    else if (avatar && a !== avatar) store.set("avatar", avatar);
-  } catch (e) { logError("start-idb", e); }
+  let idb = null, idbErr = false;
+  // FOU-171 : une lecture IndexedDB peut échouer une fois (WebKit : « Connection to Indexed Database server lost »).
+  // On réessaie avant de conclure, en rouvrant la base.
+  for (let i = 0; i < 3; i++) {
+    try {
+      if (i) { await new Promise((r) => setTimeout(r, 300)); try { store.db && store.db.close(); } catch (e) { logError("start-idb-close", e); } }
+      await store.open();
+      idb = readState(await store.get("state"), "state");
+      idbErr = false;
+      const a = await store.get("avatar");
+      if (!avatar && typeof a === "string") setAvatar(a);
+      else if (avatar && a !== avatar) store.set("avatar", avatar);
+      break;
+    } catch (e) { idbErr = true; logError("start-idb", e); }
+  }
   const ls = lsGet();
   const best = pickState(idb, ls);
   if (best) state = best;
-  if (best && best !== idb) { try { state.v = STATE_V; await store.set("state", state); } catch (e) { logError("start-idb-save", e); } }
+  // IndexedDB illisible : l'historique complet y est peut-être encore. On ne l'écrase pas avec la copie (souvent légère :
+  // dernier import seulement), ni iCloud ; on le dit. Au prochain lancement, la lecture remarche le plus souvent.
+  if (idbErr && best) { idbUnread = true; showStorageBanner("<strong>Zieuton n'a pas pu lire tout ton historique.</strong> Rien n'est perdu : ferme complètement l'app, puis rouvre-la."); }
+  else if (best && best !== idb) { try { state.v = STATE_V; await store.set("state", state); } catch (e) { logError("start-idb-save", e); } }
   if (best && (!ls || ls.snapshots.length !== best.snapshots.length)) lsSet(state);
   await fixStateOwner();
   // Demande à Safari de ne pas effacer les données du site.
