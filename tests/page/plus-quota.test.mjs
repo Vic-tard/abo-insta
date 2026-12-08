@@ -224,6 +224,16 @@ test("supprimer un compte ajouté qui a Plus : message juste pour un abonnement 
   assert.deepEqual(page.errors, []);
 });
 
+test("gratuit : une horloge qui a été fausse (année suivante) ne bloque pas la mise à jour gratuite pendant des mois", async () => {
+  const page = await app();
+  for (const k of [0, 1]) await imp(page, k);
+  // La 2e comparaison a été faite avec l'iPhone réglé un an trop tard ; l'horloge est revenue à l'heure.
+  await page.evaluate(() => { prefs.lastFreeAt = new Date(Date.now() + 365 * 864e5).toISOString(); savePrefs(); renderAll(); });
+  assert.match(await page.textContent("#plus-mini-s"), /^Prochaine offerte dans 3[01] jours$/);
+  assert.ok(await page.evaluate(() => Date.parse(prefs.lastFreeAt) <= Date.now()));
+  assert.deepEqual(page.errors, []);
+});
+
 test("restauration : « Aucun achat » si rien, boutons rendus ; sur le site (hors app), aucune limite", async () => {
   const page = await app();
   await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });

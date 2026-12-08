@@ -7242,7 +7242,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-08-1950";
+const BUILD = "2026-12-08-2251";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7333,6 +7333,11 @@ const curPlan = () => baseId(planOfSlot(curSlot()));
 // Un mois de calendrier après la dernière mise à jour gratuite (30 ou 31 jours selon le mois ; le 31 janvier donne le 28 ou 29 février).
 // FOU-168 : prefs.freeSpentAt = comparaison gratuite faite par un compte supprimé depuis, toujours comptée pour le téléphone.
 function lastFreeAt() {
+  // FOU-178 : une date dans le futur vient d'une horloge fausse au moment de l'import (année suivante, réglage manuel).
+  // Gardée telle quelle, elle bloquait la mise à jour gratuite pendant des mois : elle est ramenée à maintenant, une fois.
+  for (const k of ["lastFreeAt", "freeSpentAt"]) {
+    if (Date.parse(prefs[k]) > Date.now() + 864e5) { logError("free-future", new Error(`${k} ${prefs[k]}`)); prefs[k] = new Date().toISOString(); savePrefs(); }
+  }
   const t = Math.max(Date.parse(prefs.lastFreeAt) || 0, Date.parse(prefs.freeSpentAt) || 0);
   return t ? new Date(t).toISOString() : null;
 }
