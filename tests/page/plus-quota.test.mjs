@@ -78,6 +78,46 @@ test("gratuit : supprimer le dernier import ou effacer l'historique ne redonne p
   assert.deepEqual(page.errors, []);
 });
 
+test("gratuit : « Annuler » juste après une comparaison (bilan déjà vu) ne la redonne pas", async () => {
+  const page = await app();
+  await imp(page, 0);
+  // La comparaison du mois s'affiche (bilan des départs) avec « Annuler » dans le bandeau.
+  await page.evaluate(async ([k]) => {
+    const followers = {};
+    for (let i = 0; i < 300 - k * 5; i++) followers["vic" + i] = 1700000000 + i;
+    const date = new Date(Date.now() - 9 * 3600e3);
+    pending = { followers, following: null, date, dated: true, exact: true, source: "export.zip" };
+    await commit(date.toISOString());
+  }, [1]);
+  assert.equal(await page.isVisible("#undo"), true);
+  await page.click("#undo");
+  await page.waitForFunction(() => state.snapshots.length === 1);
+  // L'import est bien retiré, mais la comparaison gratuite du mois reste utilisée : sinon importer, lire les départs
+  // puis annuler donnerait des comparaisons gratuites à volonté.
+  assert.equal(await page.evaluate(() => canUpdateFree()), false);
+  assert.match(await page.textContent("#toast-text"), /Import annulé/);
+  const again = await imp(page, 2);
+  assert.equal(again.n, 1); assert.equal(again.plus, true);
+  await page.evaluate(() => closePlus());
+  assert.deepEqual(page.errors, []);
+});
+
+test("gratuit : « Annuler » le tout 1er import (rien comparé) le laisse offert", async () => {
+  const page = await app();
+  await page.evaluate(async () => {
+    const followers = {};
+    for (let i = 0; i < 300; i++) followers["vic" + i] = 1700000000 + i;
+    const date = new Date(Date.now() - 10 * 3600e3);
+    pending = { followers, following: null, date, dated: true, exact: true, source: "export.zip" };
+    await commit(date.toISOString());
+  });
+  await page.click("#undo");
+  await page.waitForFunction(() => state.snapshots.length === 0);
+  assert.equal((await imp(page, 0)).n, 1);
+  assert.equal((await imp(page, 1)).n, 2);
+  assert.deepEqual(page.errors, []);
+});
+
 test("Plus pris pendant l'attente : le fichier s'importe à la fermeture de l'écran doré ; fin d'abonnement = limite de retour", async () => {
   const page = await app();
   for (const k of [0, 1]) await imp(page, k);

@@ -5258,7 +5258,6 @@ async function commit(takenAt) {
       return true;
     }
     rememberAccount(Object.keys(pending.followers));
-    const freeBefore = prefs.lastFreeAt;
     if (r.status === "ok" && !hasPlus()) prefs.lastFreeAt = new Date().toISOString();
     prefs.lastImportAt = new Date().toISOString();
     // Sécurité du suivi (relecture ChatGPT du 21 nov.) : un import ne termine la demande en attente que si c'est son export
@@ -5293,7 +5292,7 @@ async function commit(takenAt) {
       toast(r.withFollowing ? "Aucun départ ni arrivée depuis le dernier import. « Pas en retour » et « Fans » sont à jour." : "Liste identique au dernier import : rien de nouveau.", false);
       await save(); return true;
     }
-    undoState = { state: JSON.parse(before), freeBefore, gains: JSON.parse(gainsBefore) };
+    undoState = { state: JSON.parse(before), gains: JSON.parse(gainsBefore) };
     toast(r.status === "first"
       ? `${nf(r.count)} abonnés enregistrés. C'est ton départ.`
       : `Importé : ${nf(r.unfollows.length)} départ${r.unfollows.length > 1 ? "s" : ""}, ${nf(r.follows.length)} arrivée${r.follows.length > 1 ? "s" : ""}.`, true);
@@ -5354,8 +5353,8 @@ function toast(text, canUndo) {
 $("undo").addEventListener("click", async () => {
   if (!undoState) return;
   state = undoState.state;
-  // Import annulé : la mise à jour gratuite du mois n'est pas consommée.
-  if ("freeBefore" in undoState) { if (undoState.freeBefore) prefs.lastFreeAt = undoState.freeBefore; else delete prefs.lastFreeAt; savePrefs(); }
+  // FOU-167 : la comparaison gratuite du mois reste utilisée (le bilan des départs a déjà été vu). Sinon, importer, lire
+  // les départs puis annuler donnerait des comparaisons gratuites à volonté. Le 1er import, sans comparaison, ne compte pas.
   // Les points et trophées gagnés avec cet import repartent aussi : pas de niveau gonflé en important puis en annulant.
   if (undoState.gains) { for (const k of GAIN_KEYS) { if (undoState.gains[k] === undefined) delete prefs[k]; else prefs[k] = undoState.gains[k]; } savePrefs(); clearTimeout(unlockTimer); unlockTimer = null; unlockQueue = []; $("unlock").hidden = true; $("xp-pop").hidden = true; }
   undoState = null;
@@ -5366,7 +5365,7 @@ $("undo").addEventListener("click", async () => {
   shown = PAGE;
   render();
   renderPlusBlock();
-  toast("Import annulé.", false);
+  toast(canUpdateFree() ? "Import annulé." : "Import annulé. La comparaison gratuite du mois reste utilisée.", false);
   try { renderZy(); renderGames(); } catch (e) { logError("undo-render", e); }
   await save();
 });
@@ -7221,7 +7220,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-2257";
+const BUILD = "2026-12-08-0151";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
