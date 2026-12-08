@@ -206,6 +206,24 @@ test("passer d'un abonnement à À vie : Zieuton rappelle d'arrêter l'abonnemen
   assert.deepEqual(page.errors, []); assert.deepEqual(page2.errors, []);
 });
 
+test("supprimer un compte ajouté qui a Plus : message juste pour un abonnement et pour À vie (pas d'impasse « résilie-le »)", async () => {
+  const page = await app();
+  await imp(page, 0);
+  await page.evaluate(async () => { await addAccount(); prefs.me = { name: "Mathéo" }; savePrefs(); renderAll(); });
+  const tryDel = (d) => page.evaluate((d) => { window.zyeutoPlus(d); $("acct-del").click(); return { toast: $("toast-text").textContent, n: accts().length, confirm: !$("acct-del-confirm").hidden }; }, d);
+  const sub = await tryDel(PLUS({ 2: "fr.zyeuto.plus2.mois" }));
+  assert.match(sub.toast, /Arrête son abonnement.*quand la période payée sera finie/);
+  assert.equal(sub.confirm, false);
+  const life = await tryDel(PLUS({ 2: "fr.zyeuto.plus2.avie" }));
+  assert.match(life.toast, /Plus à vie : ce Plus reste attaché à ce compte/);
+  assert.doesNotMatch(life.toast, /résilie/);
+  assert.equal(life.n, 2);
+  // Plus terminé : la suppression est proposée.
+  const ended = await tryDel(PLUS({}));
+  assert.equal(ended.confirm, true);
+  assert.deepEqual(page.errors, []);
+});
+
 test("restauration : « Aucun achat » si rien, boutons rendus ; sur le site (hors app), aucune limite", async () => {
   const page = await app();
   await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });
