@@ -214,7 +214,9 @@ async function recordSnapshot(followers, following, takenAt, source) {
   const last = state.snapshots[state.snapshots.length - 1];
   // Un autre compte déjà suivi sur ce téléphone : on le dit tout de suite.
   const other = isOtherAccount(names);
-  if (other && knownAcct(names)) throw otherAccountError("Cet export", names);
+  // Aussi quand le compte affiché est encore vide (compte ajouté pas encore importé) : l'export d'un compte déjà suivi
+  // ici ne doit pas devenir son 1er import.
+  if (knownAcct(names) && (other || !(curAcct().n >= 10))) throw otherAccountError("Cet export", names);
   // Garde-fou : un export « programmé » d'Instagram ne contient que les nouveaux abonnés depuis l'export précédent.
   // Le comparer à la liste complète ferait croire que presque tout le monde est parti.
   if (last && last.count >= 20 && names.length < last.count * 0.5) {

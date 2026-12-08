@@ -132,6 +132,25 @@ test("export d'un compte déjà suivi sur le téléphone : refusé, avec « Pass
   assert.deepStrictEqual(plain(err.otherAccount), { known: "a2" });
 });
 
+test("compte ajouté encore vide : l'export d'un compte déjà suivi n'y devient pas son 1er import", async () => {
+  const core = loadCore();
+  core.lock(true);
+  const marie = names("marie_ami", 0, 300);
+  await importFiles(core, [zipOf(marie, { date: JAN })]);
+  core.remember(marie);
+  // Jean est ajouté (compte a2, encore vide) et affiché ; on y importe par erreur l'export de Marie.
+  core.addAccount("a2", 2);
+  core.useAccount("a2");
+  core.state = { snapshots: [], events: [], followers: {} };
+  const err = await importFiles(core, [zipOf(marie, { date: FEB })]).catch((e) => e);
+  assert.deepStrictEqual(plain(err.otherAccount), { known: "a1" });
+  assert.equal(core.state.snapshots.length, 0, "rien n'est enregistré sous Jean");
+  // L'export de Jean, lui, passe normalement.
+  const r = await importFiles(core, [zipOf(names("jean_ami", 0, 300), { date: FEB })]);
+  assert.equal(core.state.snapshots.length, 1);
+  assert.ok(r);
+});
+
 test("même compte avec du mouvement normal (10 % renouvelé) : accepté", async () => {
   const core = loadCore();
   core.lock(true);

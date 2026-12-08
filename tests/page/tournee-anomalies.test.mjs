@@ -253,3 +253,130 @@ test("restaurer une vieille copie demande confirmation et garde l'historique rem
   assert.equal(kept.length, 1, "historique remplacé gardé à part");
   await page.close();
 });
+
+// Tournée 12 : l'app coupée pile pendant un changement de compte laissait l'historique d'un compte sous le nom d'un
+// autre ; au changement suivant, il écrasait la copie rangée de l'autre compte (imports perdus).
+test("app coupée pendant un changement de compte : chaque historique retrouve son compte au démarrage", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+  await page.route("http://zieuton.test/**", (r) => r.fulfill({ path: root + "index.html", contentType: "text/html" }));
+  await page.goto("http://zieuton.test/index.html");
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  await page.evaluate(async () => {
+    const mk = (b, n) => { const f = {}; for (let i = 0; i < n; i++) f[b + i] = 1600000000 - i; return f; };
+    prefs.welcomed = true; prefs.me = { name: "Marie" };
+    await recordSnapshot(mk("m", 120), null, "2026-11-01T10:00:00Z", "a"); await recordSnapshot(mk("m", 118), null, "2026-11-20T10:00:00Z", "b");
+    rememberAccount(Object.keys(mk("m", 118))); await save(); savePrefs();
+    await addAccount(); prefs.me = { name: "Jean" }; savePrefs();
+    await recordSnapshot(mk("j", 60), null, "2026-11-05T10:00:00Z", "c"); rememberAccount(Object.keys(mk("j", 60))); await save();
+    // Retour sur Marie, mais l'app est « coupée » juste après l'écriture des réglages : l'historique principal reste celui de Jean.
+    await parkState("a2", state);
+    const to = accts().find((a) => a.id === "a1"); swapPersonal(curAcct(), to); prefs.acctCur = "a1"; savePrefs();
+  });
+  await page.reload();
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  const r = await page.evaluate(async () => {
+    const shown = { cur: prefs.acctCur, me: prefs.me.name, n: state.snapshots.length, first: Object.keys(state.followers)[0] };
+    await goAccount("a2");
+    return { shown, other: { me: prefs.me.name, n: state.snapshots.length, first: Object.keys(state.followers)[0] } };
+  });
+  assert.deepEqual(r.shown, { cur: "a1", me: "Marie", n: 2, first: "m0" });
+  assert.deepEqual(r.other, { me: "Jean", n: 1, first: "j0" });
+  await ctx.close();
+});
+
+test("stockage plein pendant un import : Zieuton prévient au lieu de faire croire que l'import est enregistré", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+  await page.route("http://zieuton.test/**", (r) => r.fulfill({ path: root + "index.html", contentType: "text/html" }));
+  await page.goto("http://zieuton.test/index.html");
+  await page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  const r = await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["v" + i] = 1600000000 - i; return f; };
+    prefs.welcomed = true; savePrefs();
+    await recordSnapshot(mk(120), null, "2026-11-01T10:00:00Z", "a"); await save();
+    const before = !$("storage-banner").hidden;
+    // Plus de place : IndexedDB et la copie refusent d'écrire. L'ancienne copie (1 import) est toujours là.
+    store.set = async () => { throw new DOMException("plein", "QuotaExceededError"); };
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k.startsWith("abo-state")) throw new DOMException("plein", "QuotaExceededError"); return set.call(this, k, v); };
+    await recordSnapshot(mk(118), null, "2026-11-20T10:00:00Z", "b"); await save();
+    return { before, after: !$("storage-banner").hidden, text: $("storage-banner").textContent };
+  });
+  assert.equal(r.before, false);
+  assert.equal(r.after, true, "le bandeau prévient que rien n'est enregistré");
+  assert.match(r.text, /n'arrive pas à enregistrer/);
+  await ctx.close();
+});
+
+test("date de l'export dans le futur (faute de frappe) : refusée, sinon elle bloquait tous les imports suivants", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["v" + i] = 1600000000 - i; return f; };
+    const wait = () => new Promise((res) => setTimeout(res, 300));
+    pending = { followers: mk(200), following: null, date: new Date(Date.now() - 10 * 864e5), dated: true, exact: true, source: "a.zip" };
+    $("sheet").hidden = false;
+    $("pv-date").value = toDateInput(new Date(Date.now() + 365 * 864e5));
+    $("save").click(); await wait();
+    const refused = { n: state.snapshots.length, err: $("pv-err").hidden ? "" : $("pv-err").textContent };
+    // Aujourd'hui, choisi le matin : jamais plus tard que maintenant (sinon l'export du jour même serait « avant »).
+    $("pv-date").value = toDateInput(new Date());
+    $("save").click(); await wait();
+    const at = Date.parse(state.snapshots.at(-1).takenAt);
+    pending = { followers: mk(198), following: null, date: new Date(), dated: true, exact: true, source: "b.zip" };
+    $("sheet").hidden = false; $("pv-date").value = toDateInput(pending.date);
+    $("save").click(); await wait();
+    return { refused, notFuture: at <= Date.now(), n: state.snapshots.length };
+  });
+  assert.equal(r.refused.n, 0);
+  assert.match(r.refused.err, /dans le futur/);
+  assert.equal(r.notFuture, true);
+  assert.equal(r.n, 2, "l'export suivant s'importe normalement");
+  await page.close();
+});
+
+test("gros compte : une lecture IndexedDB ratée au démarrage n'écrase plus l'historique complet par la copie légère", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, locale: "fr-FR", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.ZYEUTO_APP = { version: 13, embedded: true }; window.webkit = { messageHandlers: { zyeuto: { postMessage: () => {} } } }; });
+  await page.route("http://zieuton.test/**", (r) => r.fulfill({ path: root + "index.html", contentType: "text/html" }));
+  const ready = () => page.waitForFunction(() => typeof renderGuided === "function" && !loading);
+  await page.goto("http://zieuton.test/index.html"); await ready();
+  // 6 imports de 40 000 abonnés : trop gros pour la copie complète, localStorage n'a que la copie légère (dernier import).
+  await page.evaluate(async () => {
+    prefs.welcomed = true; savePrefs();
+    const mk = (n, off) => { const f = {}; for (let i = 0; i < n; i++) f["compte_assez_long_" + (i + off)] = 1600000000 - i; return f; };
+    for (let k = 0; k < 6; k++) await recordSnapshot(mk(40000, k * 400), null, new Date(Date.UTC(2026, 5 + k, 1)).toISOString(), "e" + k);
+    await save();
+  });
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("abo-state")).lite), true);
+  const idbState = () => page.evaluate(() => new Promise((res) => {
+    const r = store.db.transaction("kv").objectStore("kv").openCursor(IDBKeyRange.only("state"));
+    r.onsuccess = () => res(r.result ? r.result.value.snapshots.length : null);
+  }));
+  // Lecture de « state » ratée N fois à chaque lancement (erreur passagère de WebKit).
+  await page.addInitScript(() => {
+    let left = Number(sessionStorage.getItem("fails") || 0); const g = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (k) { if (k === "state" && left-- > 0) throw new DOMException("Connection to Indexed Database server lost", "UnknownError"); return g.call(this, k); };
+  });
+  // Une seule fois : Zieuton réessaie et retrouve les 6 imports.
+  await page.evaluate(() => sessionStorage.setItem("fails", "1"));
+  await page.reload(); await ready();
+  assert.equal(await page.evaluate(() => state.snapshots.length), 6);
+  // Tout le lancement : il montre la copie légère et prévient, mais n'écrase rien, même après un import.
+  await page.evaluate(() => sessionStorage.setItem("fails", "99"));
+  await page.reload(); await ready();
+  const r = await page.evaluate(async () => {
+    const f = {}; for (let i = 0; i < 39990; i++) f["compte_assez_long_" + (i + 2400)] = 1600000000 - i;
+    await recordSnapshot(f, null, "2026-12-01T10:00:00Z", "e6"); await save();
+    return { banner: $("storage-banner").hidden ? "" : $("storage-banner").textContent };
+  });
+  assert.match(r.banner, /n'a pas pu lire tout ton historique/);
+  assert.equal(await idbState(), 6, "l'historique complet est intact dans IndexedDB");
+  await page.evaluate(() => sessionStorage.setItem("fails", "0"));
+  await page.reload(); await ready();
+  assert.equal(await page.evaluate(() => state.snapshots.length), 6);
+  await ctx.close();
+});

@@ -4132,11 +4132,12 @@ function lsRead(key) {
 const lsGet = () => lsRead(LS_KEY);
 // Écrit la copie de secours. Trop gros même en copie légère : on retire l'ancienne copie (elle prendrait la place
 // des réglages). Un échec d'écriture est noté dans le journal (avant : il passait inaperçu).
+// Rend true seulement si la copie de CET historique vient d'être écrite.
 function lsWrite(key, s) {
   let txt;
-  try { txt = lsCopyText(s); } catch (e) { logError("ls-copy", e); return; }
-  try { if (txt === null) localStorage.removeItem(key); else localStorage.setItem(key, txt); }
-  catch (e) { logError("ls-write", e); }
+  try { txt = lsCopyText(s); } catch (e) { logError("ls-copy", e); return false; }
+  try { if (txt === null) { localStorage.removeItem(key); return false; } localStorage.setItem(key, txt); return true; }
+  catch (e) { logError("ls-write", e); return false; }
 }
 const lsSet = (s) => lsWrite(LS_KEY, s);
 
@@ -4153,14 +4154,20 @@ function setSync(kind, text) {
 }
 function showStorageBanner(html) { $("storage-banner").innerHTML = html; $("storage-banner").hidden = !html; }
 
+// FOU-171 : vrai si IndexedDB n'a pas pu être lu au démarrage (voir plus bas) : on n'y écrit rien jusqu'à la relance.
+let idbUnread = false;
 async function save() {
   if (DEMO) return;
   let ok = false;
   state.v = STATE_V;
-  try { await store.set("state", state); ok = true; } catch (e) { logError("save-idb", e); }
-  lsSet(state);
-  try { localStorage.getItem(LS_KEY) && (ok = true); } catch { /* normal : stockage du navigateur indisponible */ }
-  showStorageBanner(ok ? "" : "<strong>Ce navigateur n'enregistre rien</strong> (navigation privée ?). Sauvegarde une copie après chaque import.");
+  // À qui est cet historique : si l'app est coupée pile pendant un changement de compte, le démarrage remet chaque
+  // historique à sa place au lieu de montrer (puis ranger) celui d'un compte sous le nom d'un autre.
+  if (prefs.acctCur) state.acct = prefs.acctCur;
+  if (!idbUnread) { try { await store.set("state", state); ok = true; } catch (e) { logError("save-idb", e); } }
+  // FOU-169 : une ANCIENNE copie ne compte pas. Stockage plein, l'import semblait enregistré puis disparaissait au
+  // redémarrage, sans aucun message.
+  if (lsSet(state)) ok = true;
+  showStorageBanner(idbUnread ? "<strong>Zieuton n'a pas pu lire tout ton historique.</strong> Rien n'est perdu : ferme complètement l'app, puis rouvre-la." : ok ? "" : "<strong>Zieuton n'arrive pas à enregistrer</strong> (stockage plein ou navigation privée ?). Libère de la place, puis sauvegarde une copie.");
   renderBackup();  icloudQueue();
 }
 
@@ -4382,7 +4389,9 @@ async function recordSnapshot(followers, following, takenAt, source) {
   const last = state.snapshots[state.snapshots.length - 1];
   // Un autre compte déjà suivi sur ce téléphone : on le dit tout de suite.
   const other = isOtherAccount(names);
-  if (other && knownAcct(names)) throw otherAccountError("Cet export", names);
+  // Aussi quand le compte affiché est encore vide (compte ajouté pas encore importé) : l'export d'un compte déjà suivi
+  // ici ne doit pas devenir son 1er import.
+  if (knownAcct(names) && (other || !(curAcct().n >= 10))) throw otherAccountError("Cet export", names);
   // Garde-fou : un export « programmé » d'Instagram ne contient que les nouveaux abonnés depuis l'export précédent.
   // Le comparer à la liste complète ferait croire que presque tout le monde est parti.
   if (last && last.count >= 20 && names.length < last.count * 0.5) {
@@ -4533,7 +4542,7 @@ const acctLabel = (a) => { const n = acctMe(a).name, c = `Compte ${accts().index
 let demoParked = {};
 async function parkState(id, s) {
   if (DEMO) { demoParked[id] = s; return; }
-  s.v = STATE_V;
+  s.v = STATE_V; s.acct = id;
   try { await store.set("acct:" + id, s); } catch (e) { logError("park-idb", e); }
   lsWrite("abo-state-" + id, s);
 }
@@ -4574,7 +4583,12 @@ async function goAccount(id) {
 async function deleteAccount() {
   const del = curAcct();
   if (del.slot === 1 || accts().length < 2) return false;
+  const wasFree = freeAcctId() === del.id;
   await goAccount(accts().find((a) => a.slot === 1).id);
+  // FOU-168 : la comparaison gratuite du mois déjà faite par ce compte reste comptée pour le téléphone. Sinon, supprimer
+  // puis rajouter le compte qui a la version gratuite la redonnait à chaque fois.
+  const spent = wasFree && del.p && del.p.lastFreeAt;
+  if (spent && !(Date.parse(prefs.freeSpentAt) >= Date.parse(spent))) prefs.freeSpentAt = spent;
   prefs.accts = accts().filter((a) => a !== del); savePrefs();
   if (DEMO) delete demoParked[del.id];
   else {
@@ -4583,6 +4597,19 @@ async function deleteAccount() {
   }
   renderAll();
   return true;
+}
+// Au démarrage : l'historique principal appartient-il bien au compte affiché ? L'app coupée entre l'écriture des réglages
+// (compte affiché) et celle de l'historique laissait l'historique d'un compte sous le nom d'un autre ; au changement de
+// compte suivant, il écrasait la copie rangée de l'autre (imports perdus). On le range chez son vrai compte, et on sort
+// celui du compte affiché.
+async function fixStateOwner() {
+  const owner = state.acct, cur = prefs.acctCur;
+  if (DEMO || !owner || !cur || owner === cur || !accts().some((a) => a.id === owner) || !accts().some((a) => a.id === cur)) return;
+  logError("state-owner", new Error(`historique de ${owner} sous ${cur} : remis en place`));
+  const parked = await unparkState(owner);
+  if (state.snapshots.length >= parked.snapshots.length) await parkState(owner, state);
+  state = await unparkState(cur);
+  await save();
 }
 // Nouveau compte (un ami sur ce téléphone) : il devra prendre son propre Plus dès son 1er import. Le compte affiché est rangé.
 async function addAccount() {
@@ -5180,7 +5207,7 @@ async function importFiles(files, origin) {
     if (short) {
       $("pv-count").textContent = plural(Object.keys(pending.followers).length, "abonné", "abonnés");
       $("pv-source").textContent = pending.source;
-      $("pv-date").value = toDateInput(pending.date);
+      $("pv-date").value = toDateInput(pending.date); $("pv-date").max = toDateInput(new Date());
       $("pv-err").textContent = `Il manque sûrement des abonnés : le plus ancien te suit seulement depuis le ${fmtDate(short)}. Instagram a dû garder la période « Année dernière ». Refais l'export en choisissant « Depuis le début ».`;
       $("pv-err").hidden = false;
       $("pv-redo").hidden = false;
@@ -5240,7 +5267,6 @@ async function commit(takenAt) {
       return true;
     }
     rememberAccount(Object.keys(pending.followers));
-    const freeBefore = prefs.lastFreeAt;
     if (r.status === "ok" && !hasPlus()) prefs.lastFreeAt = new Date().toISOString();
     prefs.lastImportAt = new Date().toISOString();
     // Sécurité du suivi (relecture ChatGPT du 21 nov.) : un import ne termine la demande en attente que si c'est son export
@@ -5275,7 +5301,7 @@ async function commit(takenAt) {
       toast(r.withFollowing ? "Aucun départ ni arrivée depuis le dernier import. « Pas en retour » et « Fans » sont à jour." : "Liste identique au dernier import : rien de nouveau.", false);
       await save(); return true;
     }
-    undoState = { state: JSON.parse(before), freeBefore, gains: JSON.parse(gainsBefore) };
+    undoState = { state: JSON.parse(before), gains: JSON.parse(gainsBefore) };
     toast(r.status === "first"
       ? `${nf(r.count)} abonnés enregistrés. C'est ton départ.`
       : `Importé : ${nf(r.unfollows.length)} départ${r.unfollows.length > 1 ? "s" : ""}, ${nf(r.follows.length)} arrivée${r.follows.length > 1 ? "s" : ""}.`, true);
@@ -5291,7 +5317,7 @@ async function commit(takenAt) {
     sheetError(true);
     $("pv-count").textContent = "Import impossible";
     $("pv-source").textContent = `${pending.source} · ${plural(Object.keys(pending.followers).length, "abonné", "abonnés")}`;
-    $("pv-date").value = toDateInput(pending.date);
+    $("pv-date").value = toDateInput(pending.date); $("pv-date").max = toDateInput(new Date());
     $("save").disabled = false;
     $("pv-err").textContent = err.message;
     $("pv-err").hidden = false;
@@ -5322,7 +5348,16 @@ $("save").addEventListener("click", async () => {
   if (!pending) return;
   const v = $("pv-date").value;
   let takenAt = pending.date.toISOString();
-  if (v && v !== toDateInput(pending.date)) takenAt = new Date(v + "T12:00:00").toISOString();
+  if (v && v !== toDateInput(pending.date)) {
+    // FOU-170 : une date dans le futur (faute de frappe sur l'année) bloquait tous les imports suivants (« avant ton
+    // dernier import ») jusqu'à cette date. Aujourd'hui : midi, ou maintenant s'il n'est pas encore midi.
+    if (v > toDateInput(new Date())) {
+      $("pv-err").textContent = "Cette date est dans le futur. Choisis le jour où tu as reçu l'export.";
+      $("pv-err").hidden = false;
+      return;
+    }
+    takenAt = new Date(Math.min(Date.now(), new Date(v + "T12:00:00").getTime())).toISOString();
+  }
   await commit(takenAt);
 });
 
@@ -5336,8 +5371,8 @@ function toast(text, canUndo) {
 $("undo").addEventListener("click", async () => {
   if (!undoState) return;
   state = undoState.state;
-  // Import annulé : la mise à jour gratuite du mois n'est pas consommée.
-  if ("freeBefore" in undoState) { if (undoState.freeBefore) prefs.lastFreeAt = undoState.freeBefore; else delete prefs.lastFreeAt; savePrefs(); }
+  // FOU-167 : la comparaison gratuite du mois reste utilisée (le bilan des départs a déjà été vu). Sinon, importer, lire
+  // les départs puis annuler donnerait des comparaisons gratuites à volonté. Le 1er import, sans comparaison, ne compte pas.
   // Les points et trophées gagnés avec cet import repartent aussi : pas de niveau gonflé en important puis en annulant.
   if (undoState.gains) { for (const k of GAIN_KEYS) { if (undoState.gains[k] === undefined) delete prefs[k]; else prefs[k] = undoState.gains[k]; } savePrefs(); clearTimeout(unlockTimer); unlockTimer = null; unlockQueue = []; $("unlock").hidden = true; $("xp-pop").hidden = true; }
   undoState = null;
@@ -5348,7 +5383,7 @@ $("undo").addEventListener("click", async () => {
   shown = PAGE;
   render();
   renderPlusBlock();
-  toast("Import annulé.", false);
+  toast(canUpdateFree() ? "Import annulé." : "Import annulé. La comparaison gratuite du mois reste utilisée.", false);
   try { renderZy(); renderGames(); } catch (e) { logError("undo-render", e); }
   await save();
 });
@@ -5530,7 +5565,7 @@ function icloudCheck(fresh) {
 // Un import quelque part sur ce téléphone (le compte affiché ou un compte rangé).
 const phoneHasData = () => state.snapshots.length > 0 || accts().some((a) => a.n > 0);
 function icloudQueue() {
-  if (DEMO || loading || !icloudApp()) return;
+  if (DEMO || loading || !icloudApp() || idbUnread) return;
   // Build 34 (6 déc.) : un téléphone vide n'écrit JAMAIS dans iCloud. Juste après une réinstallation, iCloud peut mettre
   // plus de 30 s à rendre la sauvegarde : l'app croyait n'en avoir aucune et l'écrasait avec un historique vide.
   if (!phoneHasData()) return;
@@ -5538,7 +5573,7 @@ function icloudQueue() {
   icloudTimer = setTimeout(icloudSend, 2500);
 }
 async function icloudSend() {
-  if (DEMO || !icloudApp() || !phoneHasData()) return;
+  if (DEMO || !icloudApp() || !phoneHasData() || idbUnread) return;
   if (icloudBusy) { icloudAgain = true; return; }
   icloudBusy = true;
   try {
@@ -7203,7 +7238,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-07-1443";
+const BUILD = "2026-12-08-1352";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7292,9 +7327,15 @@ function planOfSlot(slot) {
 const hasPlus = () => !!planOfSlot(curSlot());
 const curPlan = () => baseId(planOfSlot(curSlot()));
 // Un mois de calendrier après la dernière mise à jour gratuite (30 ou 31 jours selon le mois ; le 31 janvier donne le 28 ou 29 février).
+// FOU-168 : prefs.freeSpentAt = comparaison gratuite faite par un compte supprimé depuis, toujours comptée pour le téléphone.
+function lastFreeAt() {
+  const t = Math.max(Date.parse(prefs.lastFreeAt) || 0, Date.parse(prefs.freeSpentAt) || 0);
+  return t ? new Date(t).toISOString() : null;
+}
 function nextFreeAt() {
-  if (!prefs.lastFreeAt) return null;
-  const from = new Date(prefs.lastFreeAt), d = new Date(from);
+  const last = lastFreeAt();
+  if (!last) return null;
+  const from = new Date(last), d = new Date(from);
   d.setMonth(d.getMonth() + 1);
   if (d.getDate() !== from.getDate()) d.setDate(0);
   return d;
@@ -7308,7 +7349,7 @@ function freeLeft(next) {
 }
 // Part du mois déjà écoulée (la barre se vide petit à petit).
 function freeLeftPart(next) {
-  const from = Date.parse(prefs.lastFreeAt), total = next.getTime() - from;
+  const from = Date.parse(lastFreeAt()), total = next.getTime() - from;
   return total > 0 ? Math.min(1, Math.max(0, (next.getTime() - Date.now()) / total)) : 0;
 }
 // Compte ajouté sur ce téléphone (un ami) : pas de version gratuite, Plus dès le 1er import.
@@ -9690,19 +9731,30 @@ document.addEventListener("click", (e) => {
 setSync("wait", "Chargement…");
 render();
 (async () => {
-  let idb = null;
-  try {
-    await store.open();
-    idb = readState(await store.get("state"), "state");
-    const a = await store.get("avatar");
-    if (!avatar && typeof a === "string") setAvatar(a);
-    else if (avatar && a !== avatar) store.set("avatar", avatar);
-  } catch (e) { logError("start-idb", e); }
+  let idb = null, idbErr = false;
+  // FOU-171 : une lecture IndexedDB peut échouer une fois (WebKit : « Connection to Indexed Database server lost »).
+  // On réessaie avant de conclure, en rouvrant la base.
+  for (let i = 0; i < 3; i++) {
+    try {
+      if (i) { await new Promise((r) => setTimeout(r, 300)); try { store.db && store.db.close(); } catch (e) { logError("start-idb-close", e); } }
+      await store.open();
+      idb = readState(await store.get("state"), "state");
+      idbErr = false;
+      const a = await store.get("avatar");
+      if (!avatar && typeof a === "string") setAvatar(a);
+      else if (avatar && a !== avatar) store.set("avatar", avatar);
+      break;
+    } catch (e) { idbErr = true; logError("start-idb", e); }
+  }
   const ls = lsGet();
   const best = pickState(idb, ls);
   if (best) state = best;
-  if (best && best !== idb) { try { state.v = STATE_V; await store.set("state", state); } catch (e) { logError("start-idb-save", e); } }
+  // IndexedDB illisible : l'historique complet y est peut-être encore. On ne l'écrase pas avec la copie (souvent légère :
+  // dernier import seulement), ni iCloud ; on le dit. Au prochain lancement, la lecture remarche le plus souvent.
+  if (idbErr && best) { idbUnread = true; showStorageBanner("<strong>Zieuton n'a pas pu lire tout ton historique.</strong> Rien n'est perdu : ferme complètement l'app, puis rouvre-la."); }
+  else if (best && best !== idb) { try { state.v = STATE_V; await store.set("state", state); } catch (e) { logError("start-idb-save", e); } }
   if (best && (!ls || ls.snapshots.length !== best.snapshots.length)) lsSet(state);
+  await fixStateOwner();
   // Demande à Safari de ne pas effacer les données du site.
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch { /* normal : simple demande, le navigateur peut refuser */ }
 
