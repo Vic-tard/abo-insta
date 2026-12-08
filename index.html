@@ -4579,7 +4579,12 @@ async function goAccount(id) {
 async function deleteAccount() {
   const del = curAcct();
   if (del.slot === 1 || accts().length < 2) return false;
+  const wasFree = freeAcctId() === del.id;
   await goAccount(accts().find((a) => a.slot === 1).id);
+  // FOU-168 : la comparaison gratuite du mois déjà faite par ce compte reste comptée pour le téléphone. Sinon, supprimer
+  // puis rajouter le compte qui a la version gratuite la redonnait à chaque fois.
+  const spent = wasFree && del.p && del.p.lastFreeAt;
+  if (spent && !(Date.parse(prefs.freeSpentAt) >= Date.parse(spent))) prefs.freeSpentAt = spent;
   prefs.accts = accts().filter((a) => a !== del); savePrefs();
   if (DEMO) delete demoParked[del.id];
   else {
@@ -7220,7 +7225,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-08-0151";
+const BUILD = "2026-12-08-0451";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7309,9 +7314,15 @@ function planOfSlot(slot) {
 const hasPlus = () => !!planOfSlot(curSlot());
 const curPlan = () => baseId(planOfSlot(curSlot()));
 // Un mois de calendrier après la dernière mise à jour gratuite (30 ou 31 jours selon le mois ; le 31 janvier donne le 28 ou 29 février).
+// FOU-168 : prefs.freeSpentAt = comparaison gratuite faite par un compte supprimé depuis, toujours comptée pour le téléphone.
+function lastFreeAt() {
+  const t = Math.max(Date.parse(prefs.lastFreeAt) || 0, Date.parse(prefs.freeSpentAt) || 0);
+  return t ? new Date(t).toISOString() : null;
+}
 function nextFreeAt() {
-  if (!prefs.lastFreeAt) return null;
-  const from = new Date(prefs.lastFreeAt), d = new Date(from);
+  const last = lastFreeAt();
+  if (!last) return null;
+  const from = new Date(last), d = new Date(from);
   d.setMonth(d.getMonth() + 1);
   if (d.getDate() !== from.getDate()) d.setDate(0);
   return d;
@@ -7325,7 +7336,7 @@ function freeLeft(next) {
 }
 // Part du mois déjà écoulée (la barre se vide petit à petit).
 function freeLeftPart(next) {
-  const from = Date.parse(prefs.lastFreeAt), total = next.getTime() - from;
+  const from = Date.parse(lastFreeAt()), total = next.getTime() - from;
   return total > 0 ? Math.min(1, Math.max(0, (next.getTime() - Date.now()) / total)) : 0;
 }
 // Compte ajouté sur ce téléphone (un ami) : pas de version gratuite, Plus dès le 1er import.

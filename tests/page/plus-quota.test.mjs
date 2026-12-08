@@ -162,6 +162,25 @@ test("compte ajouté : pas de version gratuite, Plus du compte 2 acheté avec fr
   assert.deepEqual(page.errors, []);
 });
 
+test("gratuit : supprimer le compte ajouté qui avait la version gratuite, puis le rajouter, ne redonne pas de comparaison", async () => {
+  const page = await app();
+  // Le compte 1 n'a jamais servi : la version gratuite va au compte ajouté, qui fait son départ et sa comparaison du mois.
+  await page.evaluate(async () => { await addAccount(); renderAll(); });
+  assert.equal((await imp(page, 0)).n, 1);
+  assert.equal((await imp(page, 1)).n, 2);
+  assert.equal(await page.evaluate(() => freeAcctId()), "a2");
+  // On le supprime, on le rajoute et on réimporte : le départ reste offert, pas une 2e comparaison dans le mois.
+  await page.evaluate(async () => { await deleteAccount(); await addAccount(); renderAll(); });
+  assert.equal((await imp(page, 2)).n, 1);
+  const again = await imp(page, 3);
+  assert.equal(again.n, 1); assert.equal(again.plus, true);
+  await page.evaluate(() => closePlus());
+  // Un mois plus tard : de nouveau offerte.
+  await page.evaluate(() => { for (const k of ["lastFreeAt", "freeSpentAt"]) if (prefs[k]) prefs[k] = new Date(Date.now() - 32 * 864e5).toISOString(); savePrefs(); renderAll(); });
+  assert.equal((await imp(page, 4)).n, 2);
+  assert.deepEqual(page.errors, []);
+});
+
 test("restauration : « Aucun achat » si rien, boutons rendus ; sur le site (hors app), aucune limite", async () => {
   const page = await app();
   await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });
