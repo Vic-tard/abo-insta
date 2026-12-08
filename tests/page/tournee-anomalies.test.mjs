@@ -310,3 +310,29 @@ test("stockage plein pendant un import : Zieuton prévient au lieu de faire croi
   assert.match(r.text, /n'arrive pas à enregistrer/);
   await ctx.close();
 });
+
+test("date de l'export dans le futur (faute de frappe) : refusée, sinon elle bloquait tous les imports suivants", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["v" + i] = 1600000000 - i; return f; };
+    const wait = () => new Promise((res) => setTimeout(res, 300));
+    pending = { followers: mk(200), following: null, date: new Date(Date.now() - 10 * 864e5), dated: true, exact: true, source: "a.zip" };
+    $("sheet").hidden = false;
+    $("pv-date").value = toDateInput(new Date(Date.now() + 365 * 864e5));
+    $("save").click(); await wait();
+    const refused = { n: state.snapshots.length, err: $("pv-err").hidden ? "" : $("pv-err").textContent };
+    // Aujourd'hui, choisi le matin : jamais plus tard que maintenant (sinon l'export du jour même serait « avant »).
+    $("pv-date").value = toDateInput(new Date());
+    $("save").click(); await wait();
+    const at = Date.parse(state.snapshots.at(-1).takenAt);
+    pending = { followers: mk(198), following: null, date: new Date(), dated: true, exact: true, source: "b.zip" };
+    $("sheet").hidden = false; $("pv-date").value = toDateInput(pending.date);
+    $("save").click(); await wait();
+    return { refused, notFuture: at <= Date.now(), n: state.snapshots.length };
+  });
+  assert.equal(r.refused.n, 0);
+  assert.match(r.refused.err, /dans le futur/);
+  assert.equal(r.notFuture, true);
+  assert.equal(r.n, 2, "l'export suivant s'importe normalement");
+  await page.close();
+});

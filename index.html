@@ -5205,7 +5205,7 @@ async function importFiles(files, origin) {
     if (short) {
       $("pv-count").textContent = plural(Object.keys(pending.followers).length, "abonné", "abonnés");
       $("pv-source").textContent = pending.source;
-      $("pv-date").value = toDateInput(pending.date);
+      $("pv-date").value = toDateInput(pending.date); $("pv-date").max = toDateInput(new Date());
       $("pv-err").textContent = `Il manque sûrement des abonnés : le plus ancien te suit seulement depuis le ${fmtDate(short)}. Instagram a dû garder la période « Année dernière ». Refais l'export en choisissant « Depuis le début ».`;
       $("pv-err").hidden = false;
       $("pv-redo").hidden = false;
@@ -5315,7 +5315,7 @@ async function commit(takenAt) {
     sheetError(true);
     $("pv-count").textContent = "Import impossible";
     $("pv-source").textContent = `${pending.source} · ${plural(Object.keys(pending.followers).length, "abonné", "abonnés")}`;
-    $("pv-date").value = toDateInput(pending.date);
+    $("pv-date").value = toDateInput(pending.date); $("pv-date").max = toDateInput(new Date());
     $("save").disabled = false;
     $("pv-err").textContent = err.message;
     $("pv-err").hidden = false;
@@ -5346,7 +5346,16 @@ $("save").addEventListener("click", async () => {
   if (!pending) return;
   const v = $("pv-date").value;
   let takenAt = pending.date.toISOString();
-  if (v && v !== toDateInput(pending.date)) takenAt = new Date(v + "T12:00:00").toISOString();
+  if (v && v !== toDateInput(pending.date)) {
+    // FOU-170 : une date dans le futur (faute de frappe sur l'année) bloquait tous les imports suivants (« avant ton
+    // dernier import ») jusqu'à cette date. Aujourd'hui : midi, ou maintenant s'il n'est pas encore midi.
+    if (v > toDateInput(new Date())) {
+      $("pv-err").textContent = "Cette date est dans le futur. Choisis le jour où tu as reçu l'export.";
+      $("pv-err").hidden = false;
+      return;
+    }
+    takenAt = new Date(Math.min(Date.now(), new Date(v + "T12:00:00").getTime())).toISOString();
+  }
   await commit(takenAt);
 });
 
@@ -7227,7 +7236,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-08-0751";
+const BUILD = "2026-12-08-1051";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
