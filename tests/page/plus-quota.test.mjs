@@ -181,6 +181,31 @@ test("gratuit : supprimer le compte ajouté qui avait la version gratuite, puis 
   assert.deepEqual(page.errors, []);
 });
 
+test("passer d'un abonnement à À vie : Zieuton rappelle d'arrêter l'abonnement, et « Gérer mon abonnement » reste là", async () => {
+  const page = await app();
+  await imp(page, 0);
+  const products = ["an", "mois", "avie"].map((k) => ({ id: "fr.zyeuto.plus." + k, price: "2,99 €", period: k === "an" ? "year" : k === "mois" ? "month" : "" }));
+  await page.evaluate(([d, products]) => { window.zyeutoPlus({ ...d, products }); renderAll(); }, [PLUS({ 1: "fr.zyeuto.plus.mois" }), products]);
+  assert.equal(await page.isVisible("#plus-manage"), false, "réglages fermés"); // la ligne est dans les réglages
+  assert.equal(await page.evaluate(() => $("plus-manage").hidden), false);
+  await page.evaluate(() => { openPlus("change"); selectPlan("fr.zyeuto.plus.avie"); $("plus-buy").click(); });
+  assert.deepEqual(await page.evaluate(() => window.__sent.filter((m) => m.action === "buy").map((m) => m.id)), ["fr.zyeuto.plus.avie"]);
+  // L'App Store : l'achat à vie l'emporte, mais l'abonnement au mois continue d'être facturé tant qu'il n'est pas arrêté.
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({ 1: "fr.zyeuto.plus.avie" }, "ok"));
+  assert.match(await page.textContent("#goat"), /arrête ton abonnement/);
+  await page.click("#goat-ok");
+  assert.equal(await page.evaluate(() => $("plus-manage").hidden), false, "« Gérer mon abonnement » reste accessible");
+  // Un achat à vie direct (sans abonnement avant) : pas de rappel, pas de ligne.
+  const page2 = await app();
+  await imp(page2, 0);
+  await page2.evaluate(([products]) => { window.zyeutoPlus({ ...{ active: false, plan: "", plusSlots: {} }, products }); openPlus(); selectPlan("fr.zyeuto.plus.avie"); $("plus-buy").click(); }, [products]);
+  await page2.evaluate((d) => window.zyeutoPlus(d), PLUS({ 1: "fr.zyeuto.plus.avie" }, "ok"));
+  assert.doesNotMatch(await page2.textContent("#goat"), /arrête ton abonnement/);
+  await page2.click("#goat-ok");
+  assert.equal(await page2.evaluate(() => $("plus-manage").hidden), true);
+  assert.deepEqual(page.errors, []); assert.deepEqual(page2.errors, []);
+});
+
 test("restauration : « Aucun achat » si rien, boutons rendus ; sur le site (hors app), aucune limite", async () => {
   const page = await app();
   await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });
