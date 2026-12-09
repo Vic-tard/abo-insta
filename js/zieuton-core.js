@@ -208,7 +208,7 @@ function knownAcct(names) {
 }
 
 // ---------- Comparaison ----------
-async function recordSnapshot(followers, following, takenAt, source) {
+async function recordSnapshot(followers, following, takenAt, source, opts = {}) {
   const names = Object.keys(followers);
   const hash = await hashNames(names);
   const last = state.snapshots[state.snapshots.length - 1];
@@ -219,7 +219,16 @@ async function recordSnapshot(followers, following, takenAt, source) {
   if (knownAcct(names) && (other || !(curAcct().n >= 10))) throw otherAccountError("Cet export", names);
   // Garde-fou : un export « programmé » d'Instagram ne contient que les nouveaux abonnés depuis l'export précédent.
   // Le comparer à la liste complète ferait croire que presque tout le monde est parti.
-  if (last && last.count >= 20 && names.length < last.count * 0.5) {
+  // FOU-181 : une vraie grosse baisse (abonnés retirés à la main, comptes supprimés par Instagram) bloquait tous les imports
+  // suivants, pour toujours. Si presque tous les abonnés de l'export étaient déjà là au dernier import, ce n'est pas un export
+  // partiel (qui ne contient que des nouveaux) : Zieuton demande, et la personne peut importer quand même (opts.bigDrop).
+  if (last && last.count >= 20 && names.length < last.count * 0.5 && !opts.bigDrop) {
+    const known = names.filter((u) => Object.prototype.hasOwnProperty.call(state.followers, u)).length;
+    if (names.length >= 10 && known >= names.length * 0.8) {
+      const e = new Error(`Cet export contient ${nf(names.length)} abonnés, contre ${nf(last.count)} au dernier import : plus de la moitié en moins. Si tu as retiré beaucoup d'abonnés (ou si Instagram a supprimé des comptes), touche « Oui, importer quand même ». Sinon, refais un export « Une fois », période « Depuis le début ».`);
+      e.bigDrop = true;
+      throw e;
+    }
     throw new Error(`Cet export ne contient que ${nf(names.length)} abonné${names.length > 1 ? "s" : ""}, contre ${nf(last.count)} au dernier import. C'est un export partiel : Instagram n'y met que les nouveaux abonnés depuis l'export précédent. Rien n'a été enregistré. Refais un export « Une fois », période « Depuis le début ».${acctLockOn() ? " Si c'est l'export d'un autre compte Instagram : Réglages → Mon compte → Ajouter un compte." : ""}`);
   }
   if (other) throw otherAccountError("Cet export", names);
