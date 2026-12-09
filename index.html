@@ -4401,6 +4401,9 @@ async function recordSnapshot(followers, following, takenAt, source) {
   if (last && new Date(takenAt) < new Date(last.takenAt)) {
     throw new Error(`Cet export est daté du ${fmtDate(takenAt)}, avant ton dernier import (${fmtDate(last.takenAt)}). Importe tes exports dans l'ordre.`);
   }
+  // FOU-179 : deux imports à la même date (date choisie à la main) partageaient la même heure : « Supprimer le dernier
+  // import » effaçait alors aussi les départs et arrivées de l'import d'avant. Une seconde plus tard suffit à les séparer.
+  if (last && new Date(takenAt).getTime() === new Date(last.takenAt).getTime()) takenAt = new Date(new Date(takenAt).getTime() + 1000).toISOString();
   // La liste des comptes suivis n'a pas d'historique : on garde la plus récente.
   if (following) { state.following = following; state.followingAt = takenAt; }
   if (last && last.hash === hash) return { status: "same", withFollowing: !!following };
@@ -5683,7 +5686,11 @@ $("acct-list").addEventListener("click", async (e) => {
   toast(`Compte de ${acctName(curAcct())} affiché.`, false);
 });
 $("acct-del").addEventListener("click", () => {
-  if (storeApp() && hasPlus()) return toast(`Le compte de ${acctName(curAcct())} a Zieuton Plus : résilie-le d'abord (Réglages → Zieuton Plus → Gérer), puis supprime le compte.`, false);
+  // FOU-177 : « résilie-le d'abord » menait à une impasse avec Plus à vie (rien à résilier) et juste après une résiliation
+  // (Plus reste actif jusqu'à la fin de la période payée). On dit ce qui se passe vraiment.
+  if (storeApp() && hasPlus()) return toast(curPlan() === "fr.zyeuto.plus.avie"
+    ? `Le compte de ${acctName(curAcct())} a Zieuton Plus à vie : ce Plus reste attaché à ce compte, il ne peut donc pas être supprimé.`
+    : `Le compte de ${acctName(curAcct())} a Zieuton Plus. Arrête son abonnement (Zieuton Plus → Gérer mon abonnement) : tu pourras supprimer ce compte quand la période payée sera finie.`, false);
   $("acct-del-p").textContent = `L'historique, le zieuteur et les jeux de ${acctName(curAcct())} seront effacés de ce téléphone. Tu reviendras sur le compte de ${acctName(accts().find((a) => a.slot === 1))}.`;
   $("acct-del-row").hidden = true; $("acct-del-confirm").hidden = false;
 });
@@ -7238,7 +7245,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-08-1352";
+const BUILD = "2026-12-09-1050";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7329,6 +7336,11 @@ const curPlan = () => baseId(planOfSlot(curSlot()));
 // Un mois de calendrier après la dernière mise à jour gratuite (30 ou 31 jours selon le mois ; le 31 janvier donne le 28 ou 29 février).
 // FOU-168 : prefs.freeSpentAt = comparaison gratuite faite par un compte supprimé depuis, toujours comptée pour le téléphone.
 function lastFreeAt() {
+  // FOU-178 : une date dans le futur vient d'une horloge fausse au moment de l'import (année suivante, réglage manuel).
+  // Gardée telle quelle, elle bloquait la mise à jour gratuite pendant des mois : elle est ramenée à maintenant, une fois.
+  for (const k of ["lastFreeAt", "freeSpentAt"]) {
+    if (Date.parse(prefs[k]) > Date.now() + 864e5) { logError("free-future", new Error(`${k} ${prefs[k]}`)); prefs[k] = new Date().toISOString(); savePrefs(); }
+  }
   const t = Math.max(Date.parse(prefs.lastFreeAt) || 0, Date.parse(prefs.freeSpentAt) || 0);
   return t ? new Date(t).toISOString() : null;
 }
@@ -7521,14 +7533,17 @@ function renderPlusBlock() {
   // Déjà Plus au mois ou à l'année : les autres offres restent accessibles (passer à l'année ou à vie).
   $("plus-change").hidden = !on || curPlan() === "fr.zyeuto.plus.avie";
   $("plus-change-sub").textContent = curPlan() === "fr.zyeuto.plus.an" ? "Passer à vie" : "Passer à l'année ou à vie";
-  $("plus-manage").hidden = !on || curPlan() === "fr.zyeuto.plus.avie";
+  $("plus-manage").hidden = !on || (curPlan() === "fr.zyeuto.plus.avie" && !subToStop());
 }
+// Ce compte est passé d'un abonnement à À vie sur ce téléphone : son abonnement est peut-être encore à arrêter.
+const subToStop = () => (prefs.subToStop || []).includes(curSlot());
 // Écran doré « T'es le boss » : après un achat (kind "buy"), un changement de formule ("change") ou une restauration ("restored").
 function goatText(kind) {
   const name = acctMe(curAcct()).name, plan = curPlan(), life = plan === "fr.zyeuto.plus.avie";
   const who = name ? `, ${name}` : "";
   if (kind === "restored") return { kick: "On a retrouvé ton Plus", t: `T'es toujours le boss${who}`, s: life ? "Rien n'est perdu : mises à jour illimitées pour toujours, et ton zieuteur reste en or." : "Rien n'est perdu : mises à jour illimitées, et ton zieuteur reste en or." };
-  if (kind === "change") return { kick: "Formule changée", t: `Encore plus fort${who}`, s: life ? "Plus jamais d'abonnement : c'est à toi pour toujours." : "Toujours illimité, et ton zieuteur toujours en or." };
+  // FOU-176 : l'achat à vie n'arrête pas l'abonnement d'avant. Sans ce rappel, l'App Store continuait de le facturer.
+  if (kind === "change") return { kick: "Formule changée", t: `Encore plus fort${who}`, s: life ? (subToStop() ? "C'est à toi pour toujours. Dernière étape : arrête ton abonnement dans Réglages → « Gérer mon abonnement », sinon l'App Store continue de le facturer." : "Plus jamais d'abonnement : c'est à toi pour toujours.") : "Toujours illimité, et ton zieuteur toujours en or." };
   return { kick: "", t: `T'es le boss${who}`, s: life ? "Mises à jour illimitées pour toujours. Ton zieuteur est en or, et il le restera." : "Mises à jour illimitées. Ton zieuteur est passé en or." };
 }
 function openGoat(kind) {
@@ -7584,7 +7599,12 @@ window.zyeutoPlus = (d) => {
   if (was !== hasPlus()) { try { renderHomeZy(); renderZy(); render(); } catch (e) { logError("plus-render", e); } }
   // Restauration : l'écran doré s'affiche à chaque fois, même si ce compte avait déjà Plus.
   if (r === "restored" && hasPlus()) { plusAwait = false; return plusUnlocked("restored"); }
-  if (r === "ok" && hasPlus()) { plusAwait = false; return plusUnlocked(plusBuyFrom ? "change" : "buy"); }
+  if (r === "ok" && hasPlus()) {
+    plusAwait = false;
+    // Passé d'un abonnement à À vie : l'abonnement court toujours chez Apple tant qu'il n'est pas arrêté.
+    if (plusBuyFrom && plusBuyFrom !== "fr.zyeuto.plus.avie" && curPlan() === "fr.zyeuto.plus.avie") { prefs.subToStop = [...new Set([...(prefs.subToStop || []), curSlot()])]; savePrefs(); }
+    return plusUnlocked(plusBuyFrom ? "change" : "buy");
+  }
   // Annulé dans la fenêtre d'Apple : on reste sur les offres, sans message d'erreur.
   if (r === "cancel") { plusAwait = false; return; }
   if (r === "restored" && !hasPlus()) return plusMsg(`Aucun Zieuton Plus trouvé pour le compte de ${acctName(curAcct())}. Chaque compte a son propre Plus.`);

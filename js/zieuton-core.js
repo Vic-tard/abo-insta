@@ -226,6 +226,9 @@ async function recordSnapshot(followers, following, takenAt, source) {
   if (last && new Date(takenAt) < new Date(last.takenAt)) {
     throw new Error(`Cet export est daté du ${fmtDate(takenAt)}, avant ton dernier import (${fmtDate(last.takenAt)}). Importe tes exports dans l'ordre.`);
   }
+  // FOU-179 : deux imports à la même date (date choisie à la main) partageaient la même heure : « Supprimer le dernier
+  // import » effaçait alors aussi les départs et arrivées de l'import d'avant. Une seconde plus tard suffit à les séparer.
+  if (last && new Date(takenAt).getTime() === new Date(last.takenAt).getTime()) takenAt = new Date(new Date(takenAt).getTime() + 1000).toISOString();
   // La liste des comptes suivis n'a pas d'historique : on garde la plus récente.
   if (following) { state.following = following; state.followingAt = takenAt; }
   if (last && last.hash === hash) return { status: "same", withFollowing: !!following };

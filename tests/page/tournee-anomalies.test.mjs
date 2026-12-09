@@ -380,3 +380,21 @@ test("gros compte : une lecture IndexedDB ratée au démarrage n'écrase plus l'
   assert.equal(await page.evaluate(() => state.snapshots.length), 6);
   await ctx.close();
 });
+
+test("deux imports à la même date : « Supprimer le dernier import » ne touche pas à l'import d'avant", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (from, to) => { const f = {}; for (let i = from; i < to; i++) f["v" + i] = 1600000000 - i; return f; };
+    await recordSnapshot(mk(0, 100), null, "2026-11-01T10:00:00Z", "a");
+    await recordSnapshot(mk(3, 105), null, "2026-11-20T12:00:00.000Z", "b"); // 3 départs, 5 arrivées
+    const norm = (f) => JSON.stringify(Object.entries(f).sort(([a], [b]) => a.localeCompare(b)));
+    const before = { followers: norm(state.followers), events: state.events.length };
+    await recordSnapshot(mk(5, 106), null, "2026-11-20T12:00:00.000Z", "c"); // même date choisie à la main
+    await dropLastImport();
+    return { snaps: state.snapshots.length, events: state.events.length, before, same: norm(state.followers) === before.followers };
+  });
+  assert.equal(r.snaps, 2);
+  assert.equal(r.events, r.before.events, "les départs et arrivées de l'import d'avant restent");
+  assert.equal(r.same, true, "la liste revient exactement à celle de l'import d'avant");
+  await page.close();
+});

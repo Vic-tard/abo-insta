@@ -181,6 +181,59 @@ test("gratuit : supprimer le compte ajouté qui avait la version gratuite, puis 
   assert.deepEqual(page.errors, []);
 });
 
+test("passer d'un abonnement à À vie : Zieuton rappelle d'arrêter l'abonnement, et « Gérer mon abonnement » reste là", async () => {
+  const page = await app();
+  await imp(page, 0);
+  const products = ["an", "mois", "avie"].map((k) => ({ id: "fr.zyeuto.plus." + k, price: "2,99 €", period: k === "an" ? "year" : k === "mois" ? "month" : "" }));
+  await page.evaluate(([d, products]) => { window.zyeutoPlus({ ...d, products }); renderAll(); }, [PLUS({ 1: "fr.zyeuto.plus.mois" }), products]);
+  assert.equal(await page.isVisible("#plus-manage"), false, "réglages fermés"); // la ligne est dans les réglages
+  assert.equal(await page.evaluate(() => $("plus-manage").hidden), false);
+  await page.evaluate(() => { openPlus("change"); selectPlan("fr.zyeuto.plus.avie"); $("plus-buy").click(); });
+  assert.deepEqual(await page.evaluate(() => window.__sent.filter((m) => m.action === "buy").map((m) => m.id)), ["fr.zyeuto.plus.avie"]);
+  // L'App Store : l'achat à vie l'emporte, mais l'abonnement au mois continue d'être facturé tant qu'il n'est pas arrêté.
+  await page.evaluate((d) => window.zyeutoPlus(d), PLUS({ 1: "fr.zyeuto.plus.avie" }, "ok"));
+  assert.match(await page.textContent("#goat"), /arrête ton abonnement/);
+  await page.click("#goat-ok");
+  assert.equal(await page.evaluate(() => $("plus-manage").hidden), false, "« Gérer mon abonnement » reste accessible");
+  // Un achat à vie direct (sans abonnement avant) : pas de rappel, pas de ligne.
+  const page2 = await app();
+  await imp(page2, 0);
+  await page2.evaluate(([products]) => { window.zyeutoPlus({ ...{ active: false, plan: "", plusSlots: {} }, products }); openPlus(); selectPlan("fr.zyeuto.plus.avie"); $("plus-buy").click(); }, [products]);
+  await page2.evaluate((d) => window.zyeutoPlus(d), PLUS({ 1: "fr.zyeuto.plus.avie" }, "ok"));
+  assert.doesNotMatch(await page2.textContent("#goat"), /arrête ton abonnement/);
+  await page2.click("#goat-ok");
+  assert.equal(await page2.evaluate(() => $("plus-manage").hidden), true);
+  assert.deepEqual(page.errors, []); assert.deepEqual(page2.errors, []);
+});
+
+test("supprimer un compte ajouté qui a Plus : message juste pour un abonnement et pour À vie (pas d'impasse « résilie-le »)", async () => {
+  const page = await app();
+  await imp(page, 0);
+  await page.evaluate(async () => { await addAccount(); prefs.me = { name: "Mathéo" }; savePrefs(); renderAll(); });
+  const tryDel = (d) => page.evaluate((d) => { window.zyeutoPlus(d); $("acct-del").click(); return { toast: $("toast-text").textContent, n: accts().length, confirm: !$("acct-del-confirm").hidden }; }, d);
+  const sub = await tryDel(PLUS({ 2: "fr.zyeuto.plus2.mois" }));
+  assert.match(sub.toast, /Arrête son abonnement.*quand la période payée sera finie/);
+  assert.equal(sub.confirm, false);
+  const life = await tryDel(PLUS({ 2: "fr.zyeuto.plus2.avie" }));
+  assert.match(life.toast, /Plus à vie : ce Plus reste attaché à ce compte/);
+  assert.doesNotMatch(life.toast, /résilie/);
+  assert.equal(life.n, 2);
+  // Plus terminé : la suppression est proposée.
+  const ended = await tryDel(PLUS({}));
+  assert.equal(ended.confirm, true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("gratuit : une horloge qui a été fausse (année suivante) ne bloque pas la mise à jour gratuite pendant des mois", async () => {
+  const page = await app();
+  for (const k of [0, 1]) await imp(page, k);
+  // La 2e comparaison a été faite avec l'iPhone réglé un an trop tard ; l'horloge est revenue à l'heure.
+  await page.evaluate(() => { prefs.lastFreeAt = new Date(Date.now() + 365 * 864e5).toISOString(); savePrefs(); renderAll(); });
+  assert.match(await page.textContent("#plus-mini-s"), /^Prochaine offerte dans 3[01] jours$/);
+  assert.ok(await page.evaluate(() => Date.parse(prefs.lastFreeAt) <= Date.now()));
+  assert.deepEqual(page.errors, []);
+});
+
 test("restauration : « Aucun achat » si rien, boutons rendus ; sur le site (hors app), aucune limite", async () => {
   const page = await app();
   await page.evaluate(() => { openPlus(); $("plus-restore2").click(); });
