@@ -404,7 +404,9 @@ test("grosse baisse réelle : bouton « Oui, importer quand même », puis impor
   const page = await open();
   await page.evaluate(async () => {
     const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["g" + i] = 1600000000 - i; return f; };
-    await recordSnapshot(mk(100), null, "2026-11-01T10:00:00Z", "a"); await save();
+    // 1er import par le vrai chemin : l'empreinte du compte est enregistrée (verrou « un compte par téléphone » de l'app).
+    pending = { followers: mk(100), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
     pending = { followers: mk(30), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
     await commit("2026-11-20T10:00:00.000Z");
   });
@@ -415,7 +417,7 @@ test("grosse baisse réelle : bouton « Oui, importer quand même », puis impor
   await page.click("#pv-force");
   await page.waitForFunction(() => state.snapshots.length === 2);
   const r2 = await page.evaluate(() => ({ unf: state.snapshots[1].unfollows, force: $("pv-force").hidden }));
-  assert.equal(r2.unf, 70);
+  assert.equal(r2.unf, 70, "importé dans le même compte (pas pris pour un autre compte Instagram)");
   assert.equal(r2.force, true, "bouton caché après l'import");
   await page.close();
 });
