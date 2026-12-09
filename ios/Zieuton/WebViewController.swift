@@ -1080,6 +1080,8 @@ final class MetaViewController: UIViewController {
     private var lastSummary = ""
     /// Demande enregistrée, mais avec un mauvais réglage : ce qu'il faut dire.
     private var badSettings: ExportProof.Problem?
+    /// FOU-180 : la demande qu'on vient de faire n'apparaît plus chez Instagram (annulée ?) : on propose de la refaire.
+    private var goneShown = false
     /// Une demande était déjà en cours chez Instagram : on ne la refait pas, on guette le fichier.
     private var existingRequest = false
     /// Demande « déjà en cours » datée d'aujourd'hui (peut-être la sienne, sans preuve).
@@ -2352,6 +2354,12 @@ final class MetaViewController: UIViewController {
             showStep()
             return
         }
+        // FOU-180 : demande annulée dans Instagram : la refaire seulement si l'utilisateur le choisit (il touche le bandeau).
+        if goneShown, requesting, guarding {
+            ExportWatcher.log("demande plus chez Instagram : l'utilisateur la refait")
+            restartRequest()
+            return
+        }
         // Demande partie avec un mauvais réglage : la refaire seulement si l'utilisateur le choisit (il touche le bandeau).
         if badSettings != nil, requesting {
             restartRequest()
@@ -2466,6 +2474,10 @@ final class MetaViewController: UIViewController {
             return Step(verb: "C'est prêt ! Touche", target: "Télécharger",
                         tip: GetBanner.readyTip(expiry: ExportWatcher.shared.identifiedExpiry(ready: lastReady),
                                                 day: ExportWatcher.shared.requestDay), look: "button")
+        case .gone:
+            // FOU-180 : jamais de nouvelle demande faite ici à sa place : il revient dans Zieuton, qui propose de la refaire.
+            return Step(verb: "Ta demande\(day)", target: "n'est plus chez Instagram",
+                        tip: "Tu l'as annulée ? Reviens dans Zieuton pour la refaire.")
         }
     }
 
@@ -2513,6 +2525,10 @@ final class MetaViewController: UIViewController {
         }
         if captchaShown == "wait" {
             return Step(verb: "Un instant,", target: "Instagram te redirige…", tip: "Ne touche à rien : ça repart tout seul.")
+        }
+        if goneShown, guarding, requesting, !guardReady {
+            return Step(verb: "Ta demande", target: "n'est plus chez Instagram",
+                        tip: "Tu l'as annulée ? Touche ce bandeau pour la refaire. Sinon, ne touche rien : je regarde encore.")
         }
         if let bad = badSettings, guarding, !guardReady {
             return Step(verb: "Demande enregistrée, mais", target: bad.title,
@@ -3018,6 +3034,12 @@ final class MetaViewController: UIViewController {
             if !requesting, !guarding, verdict == .pending { startGuarding() }
             // La ligne de la demande a un « Télécharger » de plus qu'au moment de la preuve : le fichier est prêt.
             if guarding, !guardReady, verdict == .ready { guardIsReady() }
+            // FOU-180 : demande faite ici puis annulée dans Instagram : le bandeau ne dit plus « C'est demandé ».
+            if requesting, guarding, !guardReady, (verdict == .gone) != goneShown {
+                goneShown = verdict == .gone
+                if goneShown { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+                showStep()
+            }
         }
         if mainFrame && !pageKnown {
             pageKnown = true
@@ -3215,6 +3237,7 @@ final class MetaViewController: UIViewController {
         verifiedAt = nil
         toCheck = false
         badSettings = nil
+        goneShown = false
         existingRequest = false
         existingToday = false
         manualConfirm = false
@@ -3747,7 +3770,8 @@ struct LoginHelp: Equatable {
 /// - sans référence : jamais « prêt » automatique, au mieux « à vérifier » (l'utilisateur regarde la date lui-même) ;
 /// - pas de réseau, écran de connexion, liste illisible : « hors ligne », « connexion » ou « inconnu », jamais « prêt ».
 struct ReadyProof: Equatable {
-    enum Verdict: String, Equatable { case pending, ready, toCheck, unknown, offline, login }
+    /// FOU-180 : gone = la demande n'apparaît plus chez Instagram (annulée ?) : plus rien « En attente », aucun fichier nouveau.
+    enum Verdict: String, Equatable { case pending, ready, toCheck, unknown, offline, login, gone }
 
     /// Un jour de la demande (n'importe quelle heure de ce jour). nil : pas encore connu (demande déjà en cours, pas encore lue).
     private(set) var day: Date?
@@ -3774,9 +3798,15 @@ struct ReadyProof: Equatable {
     private var topRow: String?
     private var topSeenAt: Date?
     private(set) var topStable = false
+    /// FOU-180 (iPhone de Victor, 9 déc.) : demande annulée dans Instagram. Zieuton attendait un fichier qui ne viendrait jamais.
+    /// « Plus chez Instagram » seulement si la liste le dit sans changer pendant au moins `goneFor` secondes.
+    private var goneSince: Date?
+    private(set) var goneStable = false
 
     /// Deux lectures identiques à au moins 2 s d'écart fixent la référence (et confirment « prêt »).
     static let stableFor: TimeInterval = 2
+    /// FOU-180 : une liste qui s'affiche en plusieurs fois peut paraître vide un instant : 8 s sans changement (la vérification cachée dure 12 s).
+    static let goneFor: TimeInterval = 8
     /// Une demande d'export vit quelques jours chez Instagram : on ne date pas une demande déjà en cours au-delà.
     static let maxAgeDays = 4
 
@@ -3795,6 +3825,17 @@ struct ReadyProof: Equatable {
         // Demande déjà en cours chez Instagram : son jour est celui de la ligne « En attente » la plus récente.
         if day == nil { day = Self.latestDay(of: pending, now: now, calendar: calendar) }
         guard let day else { return }
+        // FOU-180 : la demande a disparu de la liste ? Revu sans changement pendant `goneFor` secondes, sinon on repart de zéro.
+        if looksGone(pending: pending, ready: ready, day: day, now: now, calendar: calendar) {
+            if let at = goneSince {
+                if now.timeIntervalSince(at) >= Self.goneFor { goneStable = true }
+            } else {
+                goneSince = now
+            }
+        } else {
+            goneSince = nil
+            goneStable = false
+        }
         // Règle de Victor (27 nov.) : le plus haut fichier possible, revu identique au moins 2 s plus tard.
         if let top = topCandidate(pending: pending, ready: ready, day: day, now: now, calendar: calendar) {
             if top == topRow, let at = topSeenAt {
@@ -3838,6 +3879,15 @@ struct ReadyProof: Equatable {
             readySeenAt = nil
             readyStable = false
         }
+    }
+
+    /// FOU-180 : la demande n'apparaît plus dans la liste lue. Prudent : AUCUNE ligne « En attente » (quelle que soit sa date),
+    /// toutes les lignes prêtes ont une date « Expire le » lisible (une ligne illisible peut être son fichier), et aucune ne peut
+    /// être un fichier arrivé après la demande (pas plus que la référence ; sans référence, aucune).
+    func looksGone(pending: [String], ready: [String], day: Date, now: Date, calendar: Calendar = .current) -> Bool {
+        guard pending.isEmpty, ready.allSatisfy({ Self.expiry($0, calendar: calendar) != nil }) else { return false }
+        let r = ready.filter { Self.matches($0, day: day, signature: signature, now: now, calendar: calendar) }.count
+        return r <= (baseline ?? 0)
     }
 
     /// Règle de Victor (27 nov.) : aucune ligne « En attente » dans toute la liste, puis le premier (le plus haut) des fichiers
@@ -3899,6 +3949,8 @@ struct ReadyProof: Equatable {
         // Règle de Victor (27 nov.) : plus rien « En attente » nulle part, et le plus haut fichier possible revu 2 s plus tard : prêt.
         // L'import vérifie ensuite le fichier lui-même (date, « Depuis le début », bon compte).
         if topAllowed(r), topFile(pending: pending, ready: ready, day: day, now: now, calendar: calendar) != nil { return .ready }
+        // FOU-180 : plus rien « En attente » et aucun fichier nouveau, revu pendant 8 s : la demande n'est plus chez Instagram.
+        if goneStable, looksGone(pending: pending, ready: ready, day: day, now: now, calendar: calendar) { return .gone }
         // Plus de ligne « En attente » de ce jour, sans preuve nette (référence absente, ancien fichier expiré ou supprimé,
         // plusieurs fichiers nouveaux) : l'utilisateur vérifie la date lui-même.
         return r > 0 ? .toCheck : .unknown
@@ -4025,6 +4077,7 @@ struct ReadyProof: Equatable {
         case .ready: return 6
         case .pending: return 5
         case .toCheck: return 4
+        case .gone: return 3
         case .offline: return 3
         case .login: return 2
         case .unknown: return 1
@@ -4091,6 +4144,8 @@ enum GetBanner: Equatable {
     case ready
     /// Sécurité du suivi (21 nov.) : un vrai « Télécharger » est lu à l'écran, sans preuve que c'est le fichier de la demande.
     case available
+    /// FOU-180 : la demande n'apparaît plus chez Instagram (annulée ?).
+    case gone
 
     /// fileVisible : le lecteur a vu au moins une ligne avec un vrai « Télécharger ». Il remplace seulement « vérifie la date »
     /// et « sans demande suivie » : quand la ligne de la demande est encore « En attente » (notYet), un ancien export prêt ne
@@ -4102,6 +4157,7 @@ enum GetBanner: Equatable {
         case nil: return fileVisible ? .available : .looking
         case .pending?: return .notYet
         case .ready?: return .ready
+        case .gone?: return .gone
         case .toCheck?, .unknown?, .offline?, .login?: return fileVisible ? .available : .checkDate
         }
     }
@@ -4992,7 +5048,13 @@ final class ExportWatcher: NSObject {
             // Coque 25 : demande « à vérifier » dont la carte « En attente » du jour vient d'être lue et retenue : Instagram l'a bien.
             if store.bool(forKey: Key.unsure), before.baseline == nil, proof.baseline != nil { confirmUnsure() }
         }
-        return proof.verdict(pending: pending, ready: ready, login: login, offline: false, now: now)
+        let verdict = proof.verdict(pending: pending, ready: ready, login: login, offline: false, now: now)
+        // FOU-180 : vu dans la fenêtre Instagram de Zieuton aussi : la page le saura au retour (« Refaire la demande »).
+        if verdict == .gone, checker == nil, store.string(forKey: Key.lastState) != verdict.rawValue {
+            ExportWatcher.log("la demande n'apparaît plus chez Instagram (annulée ?)")
+            report(verdict, at: now)
+        }
+        return verdict
     }
 
     // MARK: Vérifications (Zieuton ouvert)
