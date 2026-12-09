@@ -398,3 +398,24 @@ test("deux imports à la même date : « Supprimer le dernier import » ne touch
   assert.equal(r.same, true, "la liste revient exactement à celle de l'import d'avant");
   await page.close();
 });
+
+// FOU-181 : une vraie grosse baisse (abonnés retirés à la main) bloquait tous les imports suivants, pour toujours.
+test("grosse baisse réelle : bouton « Oui, importer quand même », puis import fait", async () => {
+  const page = await open();
+  await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["g" + i] = 1600000000 - i; return f; };
+    await recordSnapshot(mk(100), null, "2026-11-01T10:00:00Z", "a"); await save();
+    pending = { followers: mk(30), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    await commit("2026-11-20T10:00:00.000Z");
+  });
+  const r1 = await page.evaluate(() => ({ force: !$("pv-force").hidden, err: $("pv-err").textContent, snaps: state.snapshots.length }));
+  assert.equal(r1.force, true, "bouton de confirmation affiché");
+  assert.match(r1.err, /plus de la moitié en moins/);
+  assert.equal(r1.snaps, 1, "rien d'enregistré avant la confirmation");
+  await page.click("#pv-force");
+  await page.waitForFunction(() => state.snapshots.length === 2);
+  const r2 = await page.evaluate(() => ({ unf: state.snapshots[1].unfollows, force: $("pv-force").hidden }));
+  assert.equal(r2.unf, 70);
+  assert.equal(r2.force, true, "bouton caché après l'import");
+  await page.close();
+});

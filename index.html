@@ -4018,6 +4018,7 @@ if (!window.ZYEUTO_APP) {
       <label for="pv-date" id="pv-date-l">Date de l'export<input type="date" id="pv-date"></label>
       <div class="msg err" id="pv-err" hidden></div>
       <button class="btn primary" id="pv-add" type="button" hidden>Ajouter ce compte</button>
+      <button class="btn primary" id="pv-force" type="button" hidden>Oui, importer quand même</button>
       <button class="btn primary" id="pv-redo" type="button" hidden>Refaire l'export avec le guide</button>
       <div class="row" id="pv-row">
         <button class="btn primary" id="save">Enregistrer</button>
@@ -4383,7 +4384,7 @@ function knownAcct(names) {
 }
 
 // ---------- Comparaison ----------
-async function recordSnapshot(followers, following, takenAt, source) {
+async function recordSnapshot(followers, following, takenAt, source, opts = {}) {
   const names = Object.keys(followers);
   const hash = await hashNames(names);
   const last = state.snapshots[state.snapshots.length - 1];
@@ -4394,7 +4395,16 @@ async function recordSnapshot(followers, following, takenAt, source) {
   if (knownAcct(names) && (other || !(curAcct().n >= 10))) throw otherAccountError("Cet export", names);
   // Garde-fou : un export « programmé » d'Instagram ne contient que les nouveaux abonnés depuis l'export précédent.
   // Le comparer à la liste complète ferait croire que presque tout le monde est parti.
-  if (last && last.count >= 20 && names.length < last.count * 0.5) {
+  // FOU-181 : une vraie grosse baisse (abonnés retirés à la main, comptes supprimés par Instagram) bloquait tous les imports
+  // suivants, pour toujours. Si presque tous les abonnés de l'export étaient déjà là au dernier import, ce n'est pas un export
+  // partiel (qui ne contient que des nouveaux) : Zieuton demande, et la personne peut importer quand même (opts.bigDrop).
+  if (last && last.count >= 20 && names.length < last.count * 0.5 && !opts.bigDrop) {
+    const known = names.filter((u) => Object.prototype.hasOwnProperty.call(state.followers, u)).length;
+    if (names.length >= 10 && known >= names.length * 0.8) {
+      const e = new Error(`Cet export contient ${nf(names.length)} abonnés, contre ${nf(last.count)} au dernier import : plus de la moitié en moins. Si tu as retiré beaucoup d'abonnés (ou si Instagram a supprimé des comptes), touche « Oui, importer quand même ». Sinon, refais un export « Une fois », période « Depuis le début ».`);
+      e.bigDrop = true;
+      throw e;
+    }
     throw new Error(`Cet export ne contient que ${nf(names.length)} abonné${names.length > 1 ? "s" : ""}, contre ${nf(last.count)} au dernier import. C'est un export partiel : Instagram n'y met que les nouveaux abonnés depuis l'export précédent. Rien n'a été enregistré. Refais un export « Une fois », période « Depuis le début ».${acctLockOn() ? " Si c'est l'export d'un autre compte Instagram : Réglages → Mon compte → Ajouter un compte." : ""}`);
   }
   if (other) throw otherAccountError("Cet export", names);
@@ -5200,6 +5210,7 @@ async function importFiles(files, origin) {
   $("save").disabled = true;
   $("save").textContent = "Enregistrer";
   $("pv-redo").hidden = true;
+  $("pv-force").hidden = true;
   sheetError(false);
   showSwitch(null);
   try {
@@ -5252,7 +5263,9 @@ $("pv-redo").addEventListener("click", () => {
 let undoState = null, toastTimer = null;
 // Ce qu'un import fait gagner (points, trophées, pronostic, paris) : remis comme avant si l'import est annulé.
 const GAIN_KEYS = ["zy", "trophies", "prono", "bet", "games"];
-async function commit(takenAt) {
+// FOU-181 : date de l'import refusé pour grosse baisse, reprise par « Oui, importer quand même ».
+let bigDropAt = null;
+async function commit(takenAt, opts = {}) {
   const before = JSON.stringify(state);
   const waitingReq = reqPending() ? prefs.requestedAt : null;
   const gainsBefore = JSON.stringify(Object.fromEntries(GAIN_KEYS.map((k) => [k, prefs[k]])));
@@ -5260,11 +5273,12 @@ async function commit(takenAt) {
   // Décidé AVANT d'enregistrer : le 1er import est offert (rien à comparer), la suite dépend du mois.
   const free = canUpdateFree();
   try {
-    const r = await recordSnapshot(pending.followers, pending.following, takenAt, pending.source);
+    const r = await recordSnapshot(pending.followers, pending.following, takenAt, pending.source, opts);
+    $("pv-force").hidden = true;
     // Version gratuite : une mise à jour par mois. Le fichier est gardé, il s'importe dès que Plus est pris.
     if ((r.status === "ok" || r.status === "first") && !free) {
       state = JSON.parse(before);
-      plusWaiting = { pending, takenAt };
+      plusWaiting = { pending, takenAt, opts };
       $("sheet").hidden = true;
       openPlus("import");
       return true;
@@ -5325,6 +5339,8 @@ async function commit(takenAt) {
     $("pv-err").textContent = err.message;
     $("pv-err").hidden = false;
     $("pv-redo").hidden = !!err.otherAccount;
+    $("pv-force").hidden = !err.bigDrop;
+    bigDropAt = err.bigDrop ? takenAt : null;
     showSwitch(err.otherAccount || null);
     return false;
   }
@@ -5346,6 +5362,11 @@ $("pv-add").addEventListener("click", async () => {
   const known = $("pv-add").dataset.known;
   if (known) { await goAccount(known); return importPendingHere(); }
   if (await addAccount()) return importPendingHere();
+});
+$("pv-force").addEventListener("click", async () => {
+  if (!pending || !bigDropAt) return;
+  haptic("light");
+  await commit(bigDropAt, { bigDrop: true });
 });
 $("save").addEventListener("click", async () => {
   if (!pending) return;
@@ -7245,7 +7266,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-09-1050";
+const BUILD = "2026-12-09-1651";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7573,7 +7594,7 @@ async function plusUnlocked(kind) {
   haptic("success"); confetti(["#fff2bf", "#f4cd63", "#e0a83a", "#c98a20", "#f8dc7d", "#ffffff"]);
   renderPlusBlock();
   // Un fichier attendait : il s'importe quand on ferme l'écran doré, pas avant.
-  if (plusWaiting) { const w = plusWaiting; plusWaiting = null; goatClosed = async () => { pending = w.pending; await commit(w.takenAt); }; }
+  if (plusWaiting) { const w = plusWaiting; plusWaiting = null; goatClosed = async () => { pending = w.pending; await commit(w.takenAt, w.opts); }; }
   openGoat(kind || "buy");
 }
 // Réponses de l'app iPhone : état de l'achat, prix du magasin, résultat d'un achat.
@@ -7620,7 +7641,7 @@ window.zyeutoPlus = (d) => {
     // Plus déjà actif sur ce compte (acheté ailleurs, renouvelé) : pas de fête, la fenêtre se range et un fichier en attente s'importe.
     $("plus").hidden = true; clearTimeout(plusLiveTimer); plusAsking = false;
     toast("Zieuton Plus est actif sur ce compte.", false);
-    if (plusWaiting) { const w = plusWaiting; plusWaiting = null; pending = w.pending; commit(w.takenAt).catch((e) => logError("plus-import", e)); }
+    if (plusWaiting) { const w = plusWaiting; plusWaiting = null; pending = w.pending; commit(w.takenAt, w.opts).catch((e) => logError("plus-import", e)); }
   }
 };
 document.querySelectorAll(".plus-plan").forEach((b) => b.addEventListener("click", () => { if (b.classList.contains("off")) return; haptic("selection"); selectPlan(b.dataset.plan); }));
