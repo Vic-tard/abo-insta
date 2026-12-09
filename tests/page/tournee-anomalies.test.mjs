@@ -437,3 +437,26 @@ test("compte qui grandit vite : 2e import accepté par le vrai chemin de l'app",
   assert.equal(r.follows, 800);
   await page.close();
 });
+
+// FOU-182 : l'export d'un autre compte du téléphone qui a grandi proposait « Ajouter ce compte » (son propre compte en double,
+// avec un 2e Plus) au lieu de « Passer sur ce compte ».
+test("export d'un compte du téléphone qui a grandi : « Passer sur ce compte », puis import", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (p, n) => { const f = {}; for (let i = 0; i < n; i++) f[p + i] = 1600000000 - i; return f; };
+    pending = { followers: mk("v", 200), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    await addAccount();
+    prefs.plusSlots = { "2": "fr.zyeuto.plus2.an" };
+    pending = { followers: mk("m", 100), following: null, date: new Date("2026-11-02T10:00:00Z"), source: "m.zip" };
+    await commit("2026-11-02T10:00:00.000Z");
+    pending = { followers: mk("v", 1000), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    await commit("2026-11-20T10:00:00.000Z");
+    return { btn: $("pv-add").hidden ? "" : $("pv-add").textContent, known: $("pv-add").dataset.known };
+  });
+  assert.equal(r.btn, "Passer sur ce compte");
+  assert.equal(r.known, "a1");
+  await page.click("#pv-add");
+  await page.waitForFunction(() => prefs.acctCur === "a1" && state.snapshots.length === 2);
+  await page.close();
+});

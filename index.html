@@ -4371,25 +4371,25 @@ function acctLikeness(a, b) {
   const union = [...new Set([...a, ...b])].sort((x, y) => x - y).slice(0, ACCT_K);
   return union.length ? union.filter((h) => sa.has(h) && sb.has(h)).length / union.length : 1;
 }
-const sameAcct = (a, print) => a.n >= 10 && acctLikeness(a.h, print) >= ACCT_SAME;
+// FOU-182 : un compte qui grandit vite (50 → 150, 1 000 → 2 500 abonnés) a une empreinte très différente. Mais le même compte
+// garde la plupart de ses anciens abonnés : l'empreinte (un échantillon des anciens) se retrouve à 70 % ou plus dans l'export.
+// Marche aussi pour un compte rangé (on n'a que son empreinte) et après « Effacer l'historique ».
+const ACCT_KEPT = 0.7;
+function acctKept(h, names) {
+  if (!Array.isArray(h) || h.length < 10) return 0;
+  const all = new Set(names.map(nameHash));
+  return h.filter((x) => all.has(x)).length / h.length;
+}
+const sameAcct = (a, print, names) => a.n >= 10 && (acctLikeness(a.h, print) >= ACCT_SAME || (!!names && acctKept(a.h, names) >= ACCT_KEPT));
 function isOtherAccount(names) {
   const cur = curAcct();
   if (!acctLockOn() || !(cur.n >= 10)) return false;
-  if (acctLikeness(cur.h, acctPrint(names)) >= ACCT_SAME) return false;
-  // FOU-182 : un compte qui grandit vite (50 → 150, 1 000 → 2 500 abonnés) a une empreinte très différente, et il était pris
-  // pour un autre compte, à chaque export, pour toujours. Le même compte garde la plupart de ses anciens abonnés : si au moins
-  // 70 % des abonnés du dernier import sont encore là, c'est lui.
-  const old = Object.keys(state.followers || {});
-  if (old.length >= 10) {
-    const now = new Set(names);
-    if (old.filter((u) => now.has(u)).length >= old.length * 0.7) return false;
-  }
-  return true;
+  return !sameAcct(cur, acctPrint(names), names);
 }
 // Un autre compte déjà suivi sur ce téléphone qui correspond à cet export.
 function knownAcct(names) {
   const print = acctPrint(names), cur = curAcct();
-  return accts().find((a) => a !== cur && sameAcct(a, print)) || null;
+  return accts().find((a) => a !== cur && sameAcct(a, print, names)) || null;
 }
 
 // ---------- Comparaison ----------
@@ -7277,7 +7277,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-09-1851";
+const BUILD = "2026-12-09-1951";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
