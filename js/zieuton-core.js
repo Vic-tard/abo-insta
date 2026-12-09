@@ -199,7 +199,16 @@ const sameAcct = (a, print) => a.n >= 10 && acctLikeness(a.h, print) >= ACCT_SAM
 function isOtherAccount(names) {
   const cur = curAcct();
   if (!acctLockOn() || !(cur.n >= 10)) return false;
-  return acctLikeness(cur.h, acctPrint(names)) < ACCT_SAME;
+  if (acctLikeness(cur.h, acctPrint(names)) >= ACCT_SAME) return false;
+  // FOU-182 : un compte qui grandit vite (50 → 150, 1 000 → 2 500 abonnés) a une empreinte très différente, et il était pris
+  // pour un autre compte, à chaque export, pour toujours. Le même compte garde la plupart de ses anciens abonnés : si au moins
+  // 70 % des abonnés du dernier import sont encore là, c'est lui.
+  const old = Object.keys(state.followers || {});
+  if (old.length >= 10) {
+    const now = new Set(names);
+    if (old.filter((u) => now.has(u)).length >= old.length * 0.7) return false;
+  }
+  return true;
 }
 // Un autre compte déjà suivi sur ce téléphone qui correspond à cet export.
 function knownAcct(names) {

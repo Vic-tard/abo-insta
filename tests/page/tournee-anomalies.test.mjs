@@ -421,3 +421,19 @@ test("grosse baisse réelle : bouton « Oui, importer quand même », puis impor
   assert.equal(r2.force, true, "bouton caché après l'import");
   await page.close();
 });
+
+// FOU-182 : un compte qui triple ses abonnés était pris pour un autre compte Instagram, à chaque export, pour toujours.
+test("compte qui grandit vite : 2e import accepté par le vrai chemin de l'app", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["user_" + i] = 1600000000 - i; return f; };
+    pending = { followers: mk(200), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    pending = { followers: mk(1000), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    await commit("2026-11-20T10:00:00.000Z");
+    return { snaps: state.snapshots.length, follows: state.snapshots.at(-1).follows };
+  });
+  assert.equal(r.snaps, 2, "pas pris pour un autre compte");
+  assert.equal(r.follows, 800);
+  await page.close();
+});
