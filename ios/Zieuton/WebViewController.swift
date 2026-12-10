@@ -2948,7 +2948,7 @@ final class MetaViewController: UIViewController {
         let now = Date()
         // Le cadre principal montre un écran de l'export : il a raison contre un cadre caché (connexion Meta préchargée) qui croit voir un mot de passe.
         if mainFrame, state["login"] as? Bool != true, let scr = state["screen"] as? String, !scr.isEmpty { seenMainScreen = now }
-        if state["login"] as? Bool == true, mainFrame || now.timeIntervalSince(seenMainScreen) > 1.6 {
+        if state["login"] as? Bool == true, BannerClock.frameCounts(mainFrame: mainFrame, sinceMainScreen: now.timeIntervalSince(seenMainScreen)) {
             seenLogin = now
             let bad = state["badpw"] as? Bool == true
             loginHelp.saw(badPassword: bad)
@@ -2956,7 +2956,12 @@ final class MetaViewController: UIViewController {
             let nouser = state["nouser"] as? Bool == true
             if nouser != unknownUser { unknownUser = nouser; showStep() }
         }
-        if let code = state["code"] as? String, !code.isEmpty {
+        // FOU-185 (testeur TestFlight, 10 déc.) : connexion validée sur l'autre appareil (« Consultez vos notifications… »), puis le
+        // bandeau restait bloqué : un cadre caché gardait l'écran de validation et répétait « code » toutes les 0,7 s. Le bandeau
+        // disait encore « valide sur ton autre appareil », ne suivait plus les écrans, et la demande n'était plus vérifiée.
+        // Comme pour le mot de passe : un autre cadre ne compte que si le cadre principal ne montre pas un écran de l'export.
+        if let code = state["code"] as? String, !code.isEmpty,
+           BannerClock.frameCounts(mainFrame: mainFrame, sinceMainScreen: now.timeIntervalSince(seenMainScreen)) {
             seenCode = now
             codeKind = code
             let wrong = state["codebad"] as? Bool == true
@@ -4117,6 +4122,12 @@ enum BannerClock {
     /// le temps s'est arrêté pendant que Zieuton était en arrière-plan.
     static func resume(_ seen: Date, gap: TimeInterval) -> Date {
         seen == .distantPast || gap <= 0 ? seen : seen.addingTimeInterval(gap)
+    }
+
+    /// FOU-185 : ce qu'un cadre secondaire lit (mot de passe, code, validation) ne compte que si le cadre principal ne montre
+    /// pas un écran de l'export depuis moins de 1,6 s. Sinon un cadre caché resté sur la connexion bloque tout le parcours.
+    static func frameCounts(mainFrame: Bool, sinceMainScreen: TimeInterval) -> Bool {
+        mainFrame || sinceMainScreen > 1.6
     }
 
     /// Après la connexion, Instagram ouvre parfois son fil (« Pour vous », fenêtre « Messagerie ») au lieu de l'export.

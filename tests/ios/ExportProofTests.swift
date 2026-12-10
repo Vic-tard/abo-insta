@@ -982,5 +982,11 @@ let g48e = ReadyProof(day: now)
 check(rv(g48e, [], []) == .unknown, "48. une seule lecture vide, sans suivi : inconnu, jamais « plus chez Instagram »")
 check(GetBanner.of(waiting: true, proven: false, verdict: .gone) == .gone, "48. bandeau « Vérifier mon export » : « plus chez Instagram »")
 
+// 49. FOU-185 (testeur TestFlight, 10 déc.) : après « Consultez vos notifications sur un autre appareil », un cadre caché
+// resté sur la validation ne bloque plus le bandeau quand le cadre principal montre un écran de l'export.
+check(BannerClock.frameCounts(mainFrame: true, sinceMainScreen: 0.2), "49. le cadre principal compte toujours")
+check(!BannerClock.frameCounts(mainFrame: false, sinceMainScreen: 0.7), "49. cadre caché « valide sur ton autre appareil » pendant un écran de l'export : ignoré")
+check(BannerClock.frameCounts(mainFrame: false, sinceMainScreen: 5), "49. aucun écran de l'export vu depuis 5 s : le cadre compte (connexion dans un cadre)")
+
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)
