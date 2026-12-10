@@ -503,3 +503,30 @@ test("supprimer un compte avec une demande d'export en cours : l'app arrête de 
   assert.equal(r.acct, "");
   await page.close();
 });
+
+// Chasse au simulateur (10 déc.) : 1er import d'un vieil export, et toast après « Plus tard » quand la limite est atteinte.
+test("1er import d'un vieil export : « au 1 nov. », pas « aujourd'hui »", async () => {
+  const page = await open();
+  const t = await page.evaluate(() => {
+    state.snapshots = [{ takenAt: "2026-11-01T10:00:00.000Z", count: 30 }];
+    openFirst(30); const old = $("first-n").textContent;
+    state.snapshots = [{ takenAt: new Date().toISOString(), count: 30 }];
+    openFirst(30); return [old, $("first-n").textContent];
+  });
+  assert.equal(t[0], "30 abonnés enregistrés, au 1 nov. 2026.");
+  assert.equal(t[1], "30 abonnés enregistrés aujourd'hui.");
+  await page.close();
+});
+
+test("« Plus tard » à la limite gratuite : le toast dit dans combien de jours, pas « bientôt »", async () => {
+  const page = await open();
+  const msg = await page.evaluate(() => {
+    prefs.lastFreeAt = new Date().toISOString(); savePrefs();
+    plusWaiting = { pending: {}, takenAt: new Date().toISOString() };
+    $("plus").hidden = false; closePlus();
+    return document.querySelector(".toast, #toast")?.textContent || document.body.innerText.match(/Pas d'import[^\n]*/)?.[0];
+  });
+  assert.match(msg, /Ta prochaine mise à jour gratuite : dans 3[01] jours\./);
+  assert.doesNotMatch(msg, /bientôt/);
+  await page.close();
+});
