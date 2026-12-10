@@ -195,16 +195,25 @@ function acctLikeness(a, b) {
   const union = [...new Set([...a, ...b])].sort((x, y) => x - y).slice(0, ACCT_K);
   return union.length ? union.filter((h) => sa.has(h) && sb.has(h)).length / union.length : 1;
 }
-const sameAcct = (a, print) => a.n >= 10 && acctLikeness(a.h, print) >= ACCT_SAME;
+// FOU-182 : un compte qui grandit vite (50 → 150, 1 000 → 2 500 abonnés) a une empreinte très différente. Mais le même compte
+// garde la plupart de ses anciens abonnés : l'empreinte (un échantillon des anciens) se retrouve à 70 % ou plus dans l'export.
+// Marche aussi pour un compte rangé (on n'a que son empreinte) et après « Effacer l'historique ».
+const ACCT_KEPT = 0.7;
+function acctKept(h, names) {
+  if (!Array.isArray(h) || h.length < 10) return 0;
+  const all = new Set(names.map(nameHash));
+  return h.filter((x) => all.has(x)).length / h.length;
+}
+const sameAcct = (a, print, names) => a.n >= 10 && (acctLikeness(a.h, print) >= ACCT_SAME || (!!names && acctKept(a.h, names) >= ACCT_KEPT));
 function isOtherAccount(names) {
   const cur = curAcct();
   if (!acctLockOn() || !(cur.n >= 10)) return false;
-  return acctLikeness(cur.h, acctPrint(names)) < ACCT_SAME;
+  return !sameAcct(cur, acctPrint(names), names);
 }
 // Un autre compte déjà suivi sur ce téléphone qui correspond à cet export.
 function knownAcct(names) {
   const print = acctPrint(names), cur = curAcct();
-  return accts().find((a) => a !== cur && sameAcct(a, print)) || null;
+  return accts().find((a) => a !== cur && sameAcct(a, print, names)) || null;
 }
 
 // ---------- Comparaison ----------
@@ -213,7 +222,10 @@ async function recordSnapshot(followers, following, takenAt, source, opts = {}) 
   const hash = await hashNames(names);
   const last = state.snapshots[state.snapshots.length - 1];
   // Un autre compte déjà suivi sur ce téléphone : on le dit tout de suite.
-  const other = isOtherAccount(names);
+  // FOU-181 : après « Oui, importer quand même », un export dont presque tous les abonnés étaient déjà là est le même compte
+  // (il en a juste perdu beaucoup), même si son empreinte ressemble peu à l'ancienne. Sinon, il était pris pour un autre compte.
+  const keptShare = () => names.filter((u) => Object.prototype.hasOwnProperty.call(state.followers, u)).length / names.length;
+  const other = isOtherAccount(names) && !(opts.bigDrop && names.length && keptShare() >= 0.8);
   // Aussi quand le compte affiché est encore vide (compte ajouté pas encore importé) : l'export d'un compte déjà suivi
   // ici ne doit pas devenir son 1er import.
   if (knownAcct(names) && (other || !(curAcct().n >= 10))) throw otherAccountError("Cet export", names);
@@ -223,8 +235,7 @@ async function recordSnapshot(followers, following, takenAt, source, opts = {}) 
   // suivants, pour toujours. Si presque tous les abonnés de l'export étaient déjà là au dernier import, ce n'est pas un export
   // partiel (qui ne contient que des nouveaux) : Zieuton demande, et la personne peut importer quand même (opts.bigDrop).
   if (last && last.count >= 20 && names.length < last.count * 0.5 && !opts.bigDrop) {
-    const known = names.filter((u) => Object.prototype.hasOwnProperty.call(state.followers, u)).length;
-    if (names.length >= 10 && known >= names.length * 0.8) {
+    if (names.length >= 10 && keptShare() >= 0.8) {
       const e = new Error(`Cet export contient ${nf(names.length)} abonnés, contre ${nf(last.count)} au dernier import : plus de la moitié en moins. Si tu as retiré beaucoup d'abonnés (ou si Instagram a supprimé des comptes), touche « Oui, importer quand même ». Sinon, refais un export « Une fois », période « Depuis le début ».`);
       e.bigDrop = true;
       throw e;
