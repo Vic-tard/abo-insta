@@ -1080,6 +1080,8 @@ final class MetaViewController: UIViewController {
     private var lastSummary = ""
     /// Demande enregistrée, mais avec un mauvais réglage : ce qu'il faut dire.
     private var badSettings: ExportProof.Problem?
+    /// FOU-180 : la demande qu'on vient de faire n'apparaît plus chez Instagram (annulée ?) : on propose de la refaire.
+    private var goneShown = false
     /// Une demande était déjà en cours chez Instagram : on ne la refait pas, on guette le fichier.
     private var existingRequest = false
     /// Demande « déjà en cours » datée d'aujourd'hui (peut-être la sienne, sans preuve).
@@ -1443,8 +1445,15 @@ final class MetaViewController: UIViewController {
           // Deux boutons possibles, ou un bouton à moitié caché : rien n'est entouré (mieux vaut rien qu'un mauvais endroit).
           var ringRect = function () {
             if (!RING.length || window.top !== window) return null;
-            var els = document.querySelectorAll('button,a,label,span,div,[role=button],[role=radio],[role=checkbox],[role=link]');
-            var hits = [], far = [];
+            // FOU-137 (rejeu du build 32, 4 déc.) : une fenêtre d'Instagram ouverte par-dessus le résumé (« Avertir », « Période »…)
+            // a son propre « Enregistrer ». On ne cherche alors que dans cette fenêtre : le bouton de la page dessous, hors de
+            // l'écran, ne doit jamais faire apparaître la pastille « Plus bas » par-dessus le vrai bouton.
+            var dlgs = Array.prototype.filter.call(document.querySelectorAll('[role=dialog],[aria-modal=true]'), function (d) {
+              var q = d.getBoundingClientRect(); return q.width > 0 && q.height > 0 && !ghost(d) && q.bottom > 0 && q.top < innerHeight;
+            });
+            var scope = dlgs.length ? dlgs[dlgs.length - 1] : document;
+            var els = scope.querySelectorAll('button,a,label,span,div,[role=button],[role=radio],[role=checkbox],[role=link]');
+            var hits = [], far = [], near = 0;
             for (var i = 0; i < els.length; i++) {
               var el = els[i];
               if (el.childElementCount > 3) continue;
@@ -1455,6 +1464,7 @@ final class MetaViewController: UIViewController {
               if (r.width <= 0 || r.height <= 0) continue;
               if (vis(el)) { if (hits.indexOf(box) < 0) hits.push(box); }
               else if ((r.top >= innerHeight || r.bottom <= 0) && far.indexOf(box) < 0) far.push(box);
+              else if (r.top < innerHeight && r.bottom > 0) near++;
             }
             // Un libellé et son bloc parent qui portent le même nom : c'est le même bouton, on garde le plus petit.
             var inner = function (list) { return list.filter(function (b) { return !list.some(function (o) { return o !== b && b.contains(o); }); }); };
@@ -1482,6 +1492,9 @@ final class MetaViewController: UIViewController {
             }
             if (hits.length === 1) return pack(hits[0], 0);
             if (hits.length > 1) return null;
+            // Un bouton de ce nom est à l'écran mais à moitié caché (sous une feuille, une animation) : pas de pastille, qui le
+            // recouvrirait. Mieux vaut rien qu'un mauvais endroit.
+            if (near > 0) return null;
             if (far.length === 1) return pack(far[0], far[0].getBoundingClientRect().top >= innerHeight ? 1 : -1);
             return null;
           };
@@ -1518,6 +1531,12 @@ final class MetaViewController: UIViewController {
           var DLNAME = /^(télécharger|download)$/;
           var BTN = 'button,a,[role=button]';
           var lit = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          // FOU-158 : une case de texte dans la page, à l'écran ou plus bas (pas au-dessus, pas transparente, pas réduite à rien).
+          var textBoxBelow = function () {
+            return Array.prototype.some.call(document.querySelectorAll('input:not([type=password]):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])'), function (el) {
+              return lit(el) && el.getBoundingClientRect().bottom > 0 && !ghost(el);
+            });
+          };
           // Build 27 (iPhone du 30 nov., 12 h 19) : le diagnostic disait « 2 prêts (expire sans date) » et « 1 en attente… ligne du jour
           // vue false » alors que « Demandée le 30/11/2026 » était à l'écran. La date peut être la 2e ligne d'un même bloc
           // (« Exporter vers Appareil · Une fois · JSON » puis, à la ligne, « Expire le … ») : on cherche la LIGNE qui commence
@@ -1649,14 +1668,16 @@ final class MetaViewController: UIViewController {
             return true;
           };
           // Une phrase visible, dans un petit bloc de texte (pas toute la page, pas un texte caché ni hors de l'écran).
-          var seeText = function (re) {
+          // Build 36 (iPhone, 7 déc.) : « max » laisse lire un bloc plus long (texte du captcha d'un seul tenant), et « anywhere »
+          // accepte une phrase affichée mais sortie de l'écran (consigne du code poussée en haut quand le clavier s'ouvre).
+          var seeText = function (re, max, anywhere) {
             var els = document.querySelectorAll('h1,h2,h3,[role=heading],[role=alert],span,div,p');
             for (var i = 0; i < els.length; i++) {
               var el = els[i];
               if (el.childElementCount > 4) continue;
               var t = low(el);
-              if (t.length > 300 || !re.test(t.replace(HINT, ' '))) continue;
-              if (vis(el) && shown(el)) return true;
+              if (t.length > (max || 300) || !re.test(t.replace(HINT, ' '))) continue;
+              if ((anywhere ? !ghost(el) : vis(el)) && shown(el)) return true;
             }
             return false;
           };
@@ -1690,7 +1711,9 @@ final class MetaViewController: UIViewController {
             var codeIn = Array.prototype.some.call(document.querySelectorAll('input[autocomplete="one-time-code"],input[name*="code" i],input[aria-label*="code" i],input[placeholder*="code" i]'), vis);
             // FOU-144 (iPhone, 3 déc., vidéo 13 h 13, 1:00) : la case du code WhatsApp n'a ni nom ni aide en attribut (son libellé « Code »
             // est posé par-dessus, comme pour l'e-mail). Une case de texte visible ET une phrase claire qui demande le code suffisent.
-            if (!codeIn && !login && emailField() && seeText(CODEASK)) codeIn = true;
+            // FOU-158 (même vidéo T3, de 0:49 à 0:53) : avant le clavier, la grande illustration WhatsApp pousse la case « Code » sous
+            // le bas de l'écran ; le bandeau disait « Créer une exportation ». Une vraie case de texte dans la page, même plus bas, suffit.
+            if (!codeIn && !login && (emailField() || textBoxBelow()) && seeText(CODEASK, 300, true)) codeIn = true;
             var code = '';
             // FOU-121 P2 : code refusé ou expiré (C6), seulement quand une case pour le code est là.
             var codebad = codeIn && !login && seeText(BADCODE);
@@ -1703,7 +1726,7 @@ final class MetaViewController: UIViewController {
             // FOU-121 P2 (C7) : validation sur un autre appareil, sans case à remplir. Phrase claire et visible seulement.
             if (!code && !login && seeText(APPROVE)) code = 'approve';
             // FOU-144 : captcha « Je ne suis pas un robot », puis la page « Nous allons maintenant vous rediriger ».
-            var captcha = login || code ? '' : (captchaFrame() || seeText(ROBOT)) ? 'robot' : seeText(REDIRECT) ? 'wait' : '';
+            var captcha = login || code ? '' : (captchaFrame() || seeText(ROBOT, 1500)) ? 'robot' : seeText(REDIRECT) ? 'wait' : '';
             // Export encore « En attente » chez Instagram (FOU-115) : vu sur la page d'accueil de l'export.
             var pending = !login && !code && /en attente|en préparation|pending|in progress|preparing/.test((document.body.innerText || '').toLowerCase());
             // Fenêtre des cookies d'Instagram (FOU-121) : reconnue à ses deux boutons.
@@ -2331,6 +2354,12 @@ final class MetaViewController: UIViewController {
             showStep()
             return
         }
+        // FOU-180 : demande annulée dans Instagram : la refaire seulement si l'utilisateur le choisit (il touche le bandeau).
+        if goneShown, requesting, guarding {
+            ExportWatcher.log("demande plus chez Instagram : l'utilisateur la refait")
+            restartRequest()
+            return
+        }
         // Demande partie avec un mauvais réglage : la refaire seulement si l'utilisateur le choisit (il touche le bandeau).
         if badSettings != nil, requesting {
             restartRequest()
@@ -2445,6 +2474,10 @@ final class MetaViewController: UIViewController {
             return Step(verb: "C'est prêt ! Touche", target: "Télécharger",
                         tip: GetBanner.readyTip(expiry: ExportWatcher.shared.identifiedExpiry(ready: lastReady),
                                                 day: ExportWatcher.shared.requestDay), look: "button")
+        case .gone:
+            // FOU-180 : jamais de nouvelle demande faite ici à sa place : il revient dans Zieuton, qui propose de la refaire.
+            return Step(verb: "Ta demande\(day)", target: "n'est plus chez Instagram",
+                        tip: "Tu l'as annulée ? Reviens dans Zieuton pour la refaire.")
         }
     }
 
@@ -2492,6 +2525,10 @@ final class MetaViewController: UIViewController {
         }
         if captchaShown == "wait" {
             return Step(verb: "Un instant,", target: "Instagram te redirige…", tip: "Ne touche à rien : ça repart tout seul.")
+        }
+        if goneShown, guarding, requesting, !guardReady {
+            return Step(verb: "Ta demande", target: "n'est plus chez Instagram",
+                        tip: "Tu l'as annulée ? Touche ce bandeau pour la refaire. Sinon, ne touche rien : je regarde encore.")
         }
         if let bad = badSettings, guarding, !guardReady {
             return Step(verb: "Demande enregistrée, mais", target: bad.title,
@@ -2997,6 +3034,12 @@ final class MetaViewController: UIViewController {
             if !requesting, !guarding, verdict == .pending { startGuarding() }
             // La ligne de la demande a un « Télécharger » de plus qu'au moment de la preuve : le fichier est prêt.
             if guarding, !guardReady, verdict == .ready { guardIsReady() }
+            // FOU-180 : demande faite ici puis annulée dans Instagram : le bandeau ne dit plus « C'est demandé ».
+            if requesting, guarding, !guardReady, (verdict == .gone) != goneShown {
+                goneShown = verdict == .gone
+                if goneShown { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+                showStep()
+            }
         }
         if mainFrame && !pageKnown {
             pageKnown = true
@@ -3194,6 +3237,7 @@ final class MetaViewController: UIViewController {
         verifiedAt = nil
         toCheck = false
         badSettings = nil
+        goneShown = false
         existingRequest = false
         existingToday = false
         manualConfirm = false
@@ -3726,7 +3770,8 @@ struct LoginHelp: Equatable {
 /// - sans référence : jamais « prêt » automatique, au mieux « à vérifier » (l'utilisateur regarde la date lui-même) ;
 /// - pas de réseau, écran de connexion, liste illisible : « hors ligne », « connexion » ou « inconnu », jamais « prêt ».
 struct ReadyProof: Equatable {
-    enum Verdict: String, Equatable { case pending, ready, toCheck, unknown, offline, login }
+    /// FOU-180 : gone = la demande n'apparaît plus chez Instagram (annulée ?) : plus rien « En attente », aucun fichier nouveau.
+    enum Verdict: String, Equatable { case pending, ready, toCheck, unknown, offline, login, gone }
 
     /// Un jour de la demande (n'importe quelle heure de ce jour). nil : pas encore connu (demande déjà en cours, pas encore lue).
     private(set) var day: Date?
@@ -3753,9 +3798,15 @@ struct ReadyProof: Equatable {
     private var topRow: String?
     private var topSeenAt: Date?
     private(set) var topStable = false
+    /// FOU-180 (iPhone de Victor, 9 déc.) : demande annulée dans Instagram. Zieuton attendait un fichier qui ne viendrait jamais.
+    /// « Plus chez Instagram » seulement si la liste le dit sans changer pendant au moins `goneFor` secondes.
+    private var goneSince: Date?
+    private(set) var goneStable = false
 
     /// Deux lectures identiques à au moins 2 s d'écart fixent la référence (et confirment « prêt »).
     static let stableFor: TimeInterval = 2
+    /// FOU-180 : une liste qui s'affiche en plusieurs fois peut paraître vide un instant : 8 s sans changement (la vérification cachée dure 12 s).
+    static let goneFor: TimeInterval = 8
     /// Une demande d'export vit quelques jours chez Instagram : on ne date pas une demande déjà en cours au-delà.
     static let maxAgeDays = 4
 
@@ -3774,6 +3825,17 @@ struct ReadyProof: Equatable {
         // Demande déjà en cours chez Instagram : son jour est celui de la ligne « En attente » la plus récente.
         if day == nil { day = Self.latestDay(of: pending, now: now, calendar: calendar) }
         guard let day else { return }
+        // FOU-180 : la demande a disparu de la liste ? Revu sans changement pendant `goneFor` secondes, sinon on repart de zéro.
+        if looksGone(pending: pending, ready: ready, day: day, now: now, calendar: calendar) {
+            if let at = goneSince {
+                if now.timeIntervalSince(at) >= Self.goneFor { goneStable = true }
+            } else {
+                goneSince = now
+            }
+        } else {
+            goneSince = nil
+            goneStable = false
+        }
         // Règle de Victor (27 nov.) : le plus haut fichier possible, revu identique au moins 2 s plus tard.
         if let top = topCandidate(pending: pending, ready: ready, day: day, now: now, calendar: calendar) {
             if top == topRow, let at = topSeenAt {
@@ -3817,6 +3879,15 @@ struct ReadyProof: Equatable {
             readySeenAt = nil
             readyStable = false
         }
+    }
+
+    /// FOU-180 : la demande n'apparaît plus dans la liste lue. Prudent : AUCUNE ligne « En attente » (quelle que soit sa date),
+    /// toutes les lignes prêtes ont une date « Expire le » lisible (une ligne illisible peut être son fichier), et aucune ne peut
+    /// être un fichier arrivé après la demande (pas plus que la référence ; sans référence, aucune).
+    func looksGone(pending: [String], ready: [String], day: Date, now: Date, calendar: Calendar = .current) -> Bool {
+        guard pending.isEmpty, ready.allSatisfy({ Self.expiry($0, calendar: calendar) != nil }) else { return false }
+        let r = ready.filter { Self.matches($0, day: day, signature: signature, now: now, calendar: calendar) }.count
+        return r <= (baseline ?? 0)
     }
 
     /// Règle de Victor (27 nov.) : aucune ligne « En attente » dans toute la liste, puis le premier (le plus haut) des fichiers
@@ -3878,6 +3949,8 @@ struct ReadyProof: Equatable {
         // Règle de Victor (27 nov.) : plus rien « En attente » nulle part, et le plus haut fichier possible revu 2 s plus tard : prêt.
         // L'import vérifie ensuite le fichier lui-même (date, « Depuis le début », bon compte).
         if topAllowed(r), topFile(pending: pending, ready: ready, day: day, now: now, calendar: calendar) != nil { return .ready }
+        // FOU-180 : plus rien « En attente » et aucun fichier nouveau, revu pendant 8 s : la demande n'est plus chez Instagram.
+        if goneStable, looksGone(pending: pending, ready: ready, day: day, now: now, calendar: calendar) { return .gone }
         // Plus de ligne « En attente » de ce jour, sans preuve nette (référence absente, ancien fichier expiré ou supprimé,
         // plusieurs fichiers nouveaux) : l'utilisateur vérifie la date lui-même.
         return r > 0 ? .toCheck : .unknown
@@ -4004,6 +4077,7 @@ struct ReadyProof: Equatable {
         case .ready: return 6
         case .pending: return 5
         case .toCheck: return 4
+        case .gone: return 3
         case .offline: return 3
         case .login: return 2
         case .unknown: return 1
@@ -4070,6 +4144,8 @@ enum GetBanner: Equatable {
     case ready
     /// Sécurité du suivi (21 nov.) : un vrai « Télécharger » est lu à l'écran, sans preuve que c'est le fichier de la demande.
     case available
+    /// FOU-180 : la demande n'apparaît plus chez Instagram (annulée ?).
+    case gone
 
     /// fileVisible : le lecteur a vu au moins une ligne avec un vrai « Télécharger ». Il remplace seulement « vérifie la date »
     /// et « sans demande suivie » : quand la ligne de la demande est encore « En attente » (notYet), un ancien export prêt ne
@@ -4081,6 +4157,7 @@ enum GetBanner: Equatable {
         case nil: return fileVisible ? .available : .looking
         case .pending?: return .notYet
         case .ready?: return .ready
+        case .gone?: return .gone
         case .toCheck?, .unknown?, .offline?, .login?: return fileVisible ? .available : .checkDate
         }
     }
@@ -4971,7 +5048,13 @@ final class ExportWatcher: NSObject {
             // Coque 25 : demande « à vérifier » dont la carte « En attente » du jour vient d'être lue et retenue : Instagram l'a bien.
             if store.bool(forKey: Key.unsure), before.baseline == nil, proof.baseline != nil { confirmUnsure() }
         }
-        return proof.verdict(pending: pending, ready: ready, login: login, offline: false, now: now)
+        let verdict = proof.verdict(pending: pending, ready: ready, login: login, offline: false, now: now)
+        // FOU-180 : vu dans la fenêtre Instagram de Zieuton aussi : la page le saura au retour (« Refaire la demande »).
+        if verdict == .gone, checker == nil, store.string(forKey: Key.lastState) != verdict.rawValue {
+            ExportWatcher.log("la demande n'apparaît plus chez Instagram (annulée ?)")
+            report(verdict, at: now)
+        }
+        return verdict
     }
 
     // MARK: Vérifications (Zieuton ouvert)

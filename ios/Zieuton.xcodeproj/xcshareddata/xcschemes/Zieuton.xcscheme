@@ -49,7 +49,7 @@
          </BuildableReference>
       </BuildableProductRunnable>
       <StoreKitConfigurationFileReference
-         identifier = "../Zieuton/Zieuton.storekit">
+         identifier = "../../Zieuton/Zieuton.storekit">
       </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction

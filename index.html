@@ -6392,6 +6392,8 @@ function watchLine() {
       case "offline": return "Pas de connexion internet&nbsp;: je n'ai pas pu regarder chez Instagram.";
       case "login": return "Instagram te demande de te reconnecter&nbsp;: je n'ai pas pu lire ta liste.";
       case "unknown": return "Je n'ai pas pu lire ta liste chez Instagram.";
+      // FOU-180 (coque 37) : la demande a disparu de la liste d'Instagram (annulée ?) : rien ne viendra.
+      case "gone": return `Je ne vois plus ta demande chez Instagram${hh ? ` (vérifié à ${hh})` : ""}. Tu l'as annulée&nbsp;? Refais-la.`;
       default: return "";
     }
   }
@@ -6410,6 +6412,7 @@ function watchAction() {
   if (!trackApp() || watchChecking || !w) return null;
   if (w.state === "login") return { t: "Se reconnecter à Instagram", go: () => wkGo("get") };
   if (w.state === "toCheck") return { t: "Vérifier dans Instagram", go: () => wkGo("get") };
+  if (w.state === "gone") return { t: "Refaire la demande", go: () => confirmRedo(render, true) };
   if (w.state === "offline" || w.state === "unknown") return { t: "Réessayer", go: () => { haptic("light"); nativePost({ type: "notif", action: "check" }); watchCheckStart(); } };
   return null;
 }
@@ -6544,7 +6547,7 @@ $("first-notback").addEventListener("click", () => {
 });
 // FOU-124 : seul chemin qui efface une demande en cours. Tous les « Refaire / Recommencer la demande » passent ici :
 // une confirmation dans l'écran (pas de fenêtre du navigateur), et rien n'est effacé sans « Refaire quand même ».
-function confirmRedo(then) {
+function confirmRedo(then, gone) {
   const clear = () => { gwInfo = false; delete prefs.requestedAt; delete prefs.readyAt; delete prefs.requestAcct; delete prefs.requestToday; delete prefs.requestUnsure; delete prefs.requestUnsureToday; delete prefs.watch; prefs.igOpened = false; prefs.igStep = 0; prefs.getStep = 0; savePrefs(); then(); };
   if (!prefs.requestedAt) return clear();
   if ($("gf-redo")) return;
@@ -6552,7 +6555,7 @@ function confirmRedo(then) {
   const o = document.createElement("div");
   o.className = "asked"; o.id = "gf-redo"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-labelledby", "gf-redo-h");
   o.innerHTML = `<div class="asked-card"><h2 id="gf-redo-h">Refaire la demande&nbsp;?</h2>
-    <p>Ta demande est sûrement déjà chez Instagram. En refaire une maintenant crée un doublon, et ton fichier peut mettre plus longtemps.</p>
+    <p>${gone ? "Je ne vois plus ta demande chez Instagram. Si tu l'as annulée, refais-la&nbsp;: sinon, aucun fichier n'arrivera." : "Ta demande est sûrement déjà chez Instagram. En refaire une maintenant crée un doublon, et ton fichier peut mettre plus longtemps."}</p>
     <button class="asked-go stats" id="gf-redo-no" type="button">Non, j'attends</button>
     <button class="asked-stay" id="gf-redo-yes" type="button">Refaire quand même</button></div>`;
   document.body.appendChild(o);
@@ -7292,7 +7295,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-10-1450";
+const BUILD = "2026-12-10-1505";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------

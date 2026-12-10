@@ -948,5 +948,39 @@ check(!BannerClock.isHomeFeed(URL(string: "https://www.instagram.com/accounts/on
 check(!BannerClock.isHomeFeed(URL(string: "https://www.instagram.com/challenge/")), "47. vérification d'Instagram : pas le fil")
 check(!BannerClock.isHomeFeed(nil), "47. pas d'adresse : pas le fil")
 
+// 48. FOU-180 (iPhone de Victor, 9 déc.) : demande annulée dans Instagram. Zieuton ne doit plus attendre un fichier qui ne viendra jamais.
+let attente48 = "en attente · demandée le 16/11/2026 · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json demandée le 16/11/2026 annuler"
+let ancien48 = "expire le 14/11/2026 · moins de 1 mo · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json expire le 14/11/2026 · moins de 1 mo télécharger annuler"
+let nouveau48 = "expire le 20/11/2026 · moins de 1 mo · vifrnt (instagram) followers et suivi(e)s exporter vers appareil · une fois · json expire le 20/11/2026 · moins de 1 mo télécharger annuler"
+var g48 = ReadyProof(day: now)
+for t in [0.0, 2.5] { g48.read(pending: [attente48], ready: [ancien48], now: s(t), calendar: cal) }
+check(g48.baseline == 0, "48. référence lue pendant que la demande est « En attente »")
+g48.read(pending: [], ready: [ancien48], now: s(30), calendar: cal)
+check(rv(g48, [], [ancien48], at: s(30)) != .gone, "48. demande disparue à l'instant : pas encore « plus chez Instagram »")
+g48.read(pending: [], ready: [ancien48], now: s(35), calendar: cal)
+check(rv(g48, [], [ancien48], at: s(35)) != .gone, "48. 5 s seulement : pas encore")
+g48.read(pending: [], ready: [ancien48], now: s(39), calendar: cal)
+check(rv(g48, [], [ancien48], at: s(39)) == .gone, "48. plus rien « En attente », seulement l'ancien fichier, revu 9 s : plus chez Instagram")
+check(ReadyProof.rank(.gone) > ReadyProof.rank(.unknown), "48. la vérification cachée garde « plus chez Instagram » plutôt qu'« inconnu »")
+g48.read(pending: [attente48], ready: [ancien48], now: s(40), calendar: cal)
+check(rv(g48, [attente48], [ancien48], at: s(40)) == .pending, "48. la ligne « En attente » revient (liste lue en retard) : de nouveau en préparation")
+g48.read(pending: [], ready: [ancien48], now: s(41), calendar: cal)
+check(rv(g48, [], [ancien48], at: s(41)) != .gone, "48. elle redisparaît : il faut de nouveau 8 s")
+var g48b = ReadyProof(day: now)
+for t in [0.0, 2.5] { g48b.read(pending: [attente48], ready: [], now: s(t), calendar: cal) }
+for t in [30.0, 40.0] { g48b.read(pending: [], ready: [nouveau48], now: s(t), calendar: cal) }
+check(rv(g48b, [], [nouveau48], at: s(40)) == .ready, "48. le fichier de la demande est arrivé : prêt, jamais « plus chez Instagram »")
+var g48c = ReadyProof(day: now)
+for t in [0.0, 2.5] { g48c.read(pending: [attente48], ready: [], now: s(t), calendar: cal) }
+for t in [30.0, 40.0] { g48c.read(pending: [], ready: ["vifrnt followers télécharger"], now: s(t), calendar: cal) }
+check(rv(g48c, [], ["vifrnt followers télécharger"], at: s(40)) != .gone, "48. une ligne prête sans date lisible (peut-être son fichier) : jamais « plus chez Instagram »")
+var g48d = ReadyProof(day: now)
+for t in [0.0, 2.5] { g48d.read(pending: [attente48], ready: [], now: s(t), calendar: cal) }
+for t in [30.0, 40.0] { g48d.read(pending: ["en attente · demandée le 12/11/2026 · autre (instagram) followers"], ready: [], now: s(t), calendar: cal) }
+check(rv(g48d, ["en attente · demandée le 12/11/2026 · autre (instagram) followers"], [], at: s(40)) != .gone, "48. une autre ligne « En attente » reste : prudence, jamais « plus chez Instagram »")
+let g48e = ReadyProof(day: now)
+check(rv(g48e, [], []) == .unknown, "48. une seule lecture vide, sans suivi : inconnu, jamais « plus chez Instagram »")
+check(GetBanner.of(waiting: true, proven: false, verdict: .gone) == .gone, "48. bandeau « Vérifier mon export » : « plus chez Instagram »")
+
 print(failures == 0 ? "\nTout est vert." : "\n\(failures) test(s) en échec.")
 exit(failures == 0 ? 0 : 1)

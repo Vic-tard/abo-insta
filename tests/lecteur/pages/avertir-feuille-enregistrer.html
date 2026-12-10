@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<!-- FOU-137 (rejeu du build 32, 4 déc.) : reconstitution. Le résumé de l'export, long, avec son propre « Enregistrer » tout en bas
+     (hors de l'écran), et par-dessus la fenêtre « Avertir » avec son « Enregistrer » collé en bas de l'écran.
+     ?voile=1 : un calque transparent (animation d'Instagram) recouvre la fenêtre, son bouton n'est donc pas « visible » au toucher. -->
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  .resume { padding: 16px; }
+  .ligne { height: 140px; border-bottom: 1px solid #ddd; }
+  .feuille { position: fixed; left: 0; right: 0; bottom: 0; height: 60vh; background: #fff; box-shadow: 0 -4px 20px #0003; padding: 16px; box-sizing: border-box; }
+  .feuille button.bas { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 48px; }
+  .voile { position: fixed; inset: 0; background: transparent; }
+</style></head>
+<body>
+  <div class="resume">
+    <h1>Exporter vos informations</h1>
+    <div class="ligne">Personnaliser les informations<br>Followers et suivi(e)s</div>
+    <div class="ligne">Période<br>Depuis le début</div>
+    <div class="ligne">Format<br>JSON</div>
+    <div class="ligne">Qualité du contenu multimédia<br>Moyenne</div>
+    <div class="ligne">Avertir<br>Veuillez choisir un mode de livraison</div>
+    <div class="ligne"></div>
+    <button>Enregistrer</button>
+  </div>
+  <div class="feuille" role="dialog" aria-modal="true">
+    <h2>Avertir</h2>
+    <p>Ajoutez une adresse e-mail pour être averti quand votre fichier est prêt.</p>
+    <button class="bas">Enregistrer</button>
+  </div>
+  <script>if (/voile=1/.test(location.search)) document.body.insertAdjacentHTML("beforeend", '<div class="voile"></div>');</script>
+</body></html>

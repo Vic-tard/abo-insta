@@ -105,6 +105,26 @@ test("vérification qui échoue : la raison et l'action utile", async () => {
   await page.close();
 });
 
+test("FOU-180 : demande annulée dans Instagram : Zieuton le dit et propose de la refaire, avec confirmation", async () => {
+  const page = await open({});
+  await withImports(page);
+  await page.evaluate(() => window.zyeutoWatch({ state: "gone", at: new Date().toISOString() }));
+  assert.match(await text(page, "#wk-state"), /Je ne vois plus ta demande chez Instagram \(vérifié à \d\d:\d\d\)\. Tu l'as annulée\s\?/);
+  assert.equal((await page.textContent("#wk-state-go")).trim(), "Refaire la demande");
+  await page.click("#wk-state-go");
+  // Rien n'est effacé ni ouvert sans confirmation.
+  assert.match(await text(page, "#gf-redo"), /Je ne vois plus ta demande chez Instagram/);
+  assert.ok(await page.evaluate(() => !!prefs.requestedAt), "la demande est gardée tant que ce n'est pas confirmé");
+  assert.deepEqual(await of(page, "meta"), []);
+  await page.click("#gf-redo-no");
+  assert.ok(await page.evaluate(() => !!prefs.requestedAt), "« Non, j'attends » : rien n'est effacé");
+  await page.click("#wk-state-go");
+  await page.click("#gf-redo-yes");
+  assert.ok(await page.evaluate(() => !prefs.requestedAt && !prefs.watch), "confirmé : l'attente est effacée, on peut refaire la demande");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test("toucher « Ton export est prêt » : la carte dit « Récupérer mon export », Instagram ne s'ouvre pas tout seul", async () => {
   const page = await open({});
   await withImports(page);
