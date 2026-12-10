@@ -460,3 +460,22 @@ test("export d'un compte du téléphone qui a grandi : « Passer sur ce compte �
   await page.waitForFunction(() => prefs.acctCur === "a1" && state.snapshots.length === 2);
   await page.close();
 });
+
+// FOU-183 : deux appuis rapides sur « Enregistrer » : le 2e import, parti de l'historique d'avant le 1er, échouait et remettait
+// cet ancien historique en place. L'import annoncé « Importé : … » était perdu.
+test("deux appuis rapides sur « Enregistrer » : l'import est gardé, une seule fois", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (a, n) => { const f = {}; for (let i = a; i < n; i++) f["u" + i] = 1600000000 - i; return f; };
+    pending = { followers: mk(0, 100), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    pending = { followers: mk(5, 110), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    openSheet("confirm"); $("save").disabled = false;
+    $("save").click(); $("save").click();
+    await new Promise((res) => setTimeout(res, 1500));
+    return { snaps: state.snapshots.length, unf: state.snapshots.at(-1).unfollows };
+  });
+  assert.equal(r.snaps, 2, "l'import est gardé, une seule fois");
+  assert.equal(r.unf, 5);
+  await page.close();
+});

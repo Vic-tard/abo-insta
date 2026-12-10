@@ -5276,7 +5276,15 @@ let undoState = null, toastTimer = null;
 const GAIN_KEYS = ["zy", "trophies", "prono", "bet", "games"];
 // FOU-181 : date de l'import refusé pour grosse baisse, reprise par « Oui, importer quand même ».
 let bigDropAt = null;
+// FOU-183 : deux appuis rapides sur « Enregistrer » lançaient deux imports en même temps. Le 2e, parti de l'historique d'avant
+// le 1er, échouait puis le remettait en place : l'import qui venait d'être annoncé (« Importé : … ») était perdu. Un seul à la fois.
+let committing = false;
 async function commit(takenAt, opts = {}) {
+  if (committing) return false;
+  committing = true;
+  try { return await commitNow(takenAt, opts); } finally { committing = false; }
+}
+async function commitNow(takenAt, opts = {}) {
   const before = JSON.stringify(state);
   const waitingReq = reqPending() ? prefs.requestedAt : null;
   const gainsBefore = JSON.stringify(Object.fromEntries(GAIN_KEYS.map((k) => [k, prefs[k]])));
@@ -7277,7 +7285,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-09-1951";
+const BUILD = "2026-12-10-0151";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
