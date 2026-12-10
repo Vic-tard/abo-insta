@@ -235,7 +235,7 @@ async function recordSnapshot(followers, following, takenAt, source, opts = {}) 
   // suivants, pour toujours. Si presque tous les abonnés de l'export étaient déjà là au dernier import, ce n'est pas un export
   // partiel (qui ne contient que des nouveaux) : Zieuton demande, et la personne peut importer quand même (opts.bigDrop).
   if (last && last.count >= 20 && names.length < last.count * 0.5 && !opts.bigDrop) {
-    if (names.length >= 10 && keptShare() >= 0.8) {
+    if (keptShare() >= 0.8) {
       const e = new Error(`Cet export contient ${nf(names.length)} abonnés, contre ${nf(last.count)} au dernier import : plus de la moitié en moins. Si tu as retiré beaucoup d'abonnés (ou si Instagram a supprimé des comptes), touche « Oui, importer quand même ». Sinon, refais un export « Une fois », période « Depuis le début ».`);
       e.bigDrop = true;
       throw e;
