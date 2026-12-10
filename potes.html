@@ -17,50 +17,32 @@
   main { max-width:460px; margin:0 auto; padding:max(26px, env(safe-area-inset-top)) 18px 32px; }
   .top { display:flex; align-items:center; justify-content:center; gap:10px; font:400 22px 'Titan One',sans-serif; }
   .top img { width:40px; height:40px; border-radius:11px; }
-  .pill { display:block; width:max-content; margin:18px auto 0; padding:7px 16px; border-radius:99px; background:#451C31; color:#fff; font-weight:900; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
-  .pill i { font-style:normal; color:#F29BB0; }
-  h1 { font:400 35px/1.05 'Titan One',sans-serif; text-align:center; margin:14px 0 8px; letter-spacing:-.01em; }
   h1 span { color:#C85A82; }
-  .lead { text-align:center; margin:0; color:#6E3A55; font-weight:800; }
-  .peek { display:block; width:200px; margin:18px auto -13px; position:relative; z-index:2; }
-  .wall { position:relative; border-radius:26px; padding:26px 18px 20px;
+  h1 { font:400 46px/1.05 'Titan One',sans-serif; text-align:center; margin:18px 0 0; }
+  .peek { display:block; width:220px; margin:34px auto -14px; position:relative; z-index:2; }
+  .wall { position:relative; border-radius:26px; padding:30px 18px 26px;
     background:linear-gradient(#FADEE6 0,#FADEE6 5px,#76344F 8px,#5B2640 30px,#3A1226 100%); box-shadow:0 22px 40px rgba(69,28,49,.25); }
-  .step { display:flex; align-items:center; gap:12px; color:#FAD7E3; font-weight:800; font-size:15px; margin:0 4px 10px; }
-  .n { flex:none; width:30px; height:30px; border-radius:50%; background:#FAD7E3; color:#451C31; display:grid; place-items:center; font:400 16px 'Titan One',sans-serif; }
-  .btn { position:relative; overflow:hidden; display:block; text-align:center; padding:17px 18px; border-radius:18px; border:4px solid #fff; color:#fff; text-decoration:none;
-    font:400 22px 'Titan One',sans-serif; box-shadow:0 12px 24px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.3); margin-bottom:22px; }
+  .n { position:relative; flex:none; width:34px; height:34px; border-radius:50%; background:#fff; color:#451C31; display:grid; place-items:center; font:400 16px 'Titan One',sans-serif; }
+  .btn { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; gap:12px; padding:20px 14px; border-radius:18px; border:4px solid #fff; color:#fff; text-decoration:none;
+    font:400 clamp(17px,5.3vw,21px) 'Titan One',sans-serif; white-space:nowrap; box-shadow:0 12px 24px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.3); margin-bottom:22px; }
   .btn:before { content:""; position:absolute; left:0; right:0; top:0; height:50%; background:linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,0)); }
   .b1 { background:linear-gradient(#9180DC,#7F67CF); }
-  .b2 { background:linear-gradient(#E8735E,#D9604C); margin-bottom:12px; }
-  .then { text-align:center; color:#F29BB0; font-size:14px; font-weight:800; margin:0; }
-  .alt { display:block; text-align:center; margin-top:10px; font-size:13px; color:#FAD7E3; }
-  .tip { background:#fff; border-radius:18px; padding:12px 14px; font-size:14px; margin:16px 0 0; box-shadow:0 10px 22px rgba(69,28,49,.1); }
-  .tip b { color:#C85A82; }
-  .avis { display:block; text-align:center; margin:22px 0 0; color:#451C31; font-weight:800; }
-  .avis a { color:#C85A82; }
-  .foot { text-align:center; font-size:12px; color:#8A5A72; margin-top:14px; }
+  .b2 { background:linear-gradient(#E8735E,#D9604C); margin-bottom:0; }
+  .alt { display:block; text-align:center; margin-top:14px; font-size:13px; color:#FAD7E3; }
 </style>
 </head>
 <body>
 <main>
   <div class="top"><img src="icone-v5-180.png" alt="">Zieuton</div>
-  <span class="pill"><i>✦</i> Avant-première <i>✦</i></span>
-  <h1>Teste Zieuton<br><span>avant les autres</span></h1>
-  <p class="lead">Gratuit · iPhone · 1 minute</p>
+  <h1>Teste <span>Zieuton</span></h1>
 
   <img class="peek" src="/site/img/zg-potes-clin.webp" alt="">
   <div class="wall">
-    <div class="step"><span class="n">1</span>Installe l'app TestFlight d'Apple</div>
-    <a class="btn b1" href="https://apps.apple.com/fr/app/testflight/id899247664">Installer TestFlight</a>
-    <div class="step"><span class="n">2</span>Reviens ici et rejoins Zieuton</div>
-    <a class="btn b2" id="tf" href="https://testflight.apple.com/join/KqcHMWgs">Rejoindre Zieuton</a>
-    <p class="then">Puis touche « Accepter » et « Installer ».</p>
+    <a class="btn b1" href="https://apps.apple.com/fr/app/testflight/id899247664"><span class="n">1</span>Télécharge TestFlight</a>
+    <a class="btn b2" id="tf" href="https://testflight.apple.com/join/KqcHMWgs"><span class="n">2</span>Télécharge Zieuton</a>
     <a class="alt" id="tf-alt" href="https://testflight.apple.com/join/KqcHMWgs">Rien ne s'ouvre ? Ouvrir dans Safari</a>
   </div>
-
-  <p class="tip" id="tip" hidden><b>Tu es dans Instagram ?</b> Si rien ne s'ouvre, touche <b>⋯</b> en haut à droite, puis <b>Ouvrir dans le navigateur</b>.</p>
-  <p class="avis">Après quelques jours : <a id="form" href="https://docs.google.com/forms/d/1FH0D1ZNeD8JA9bTR-kwGu2n2C5BoeHHbcDO1bmoYaI4/viewform">donne ton avis</a></p>
-  <p class="foot">Sans mot de passe · Rien ne quitte ton iPhone · Non affilié à Instagram</p>
+  <a id="form" hidden href="https://docs.google.com/forms/d/1FH0D1ZNeD8JA9bTR-kwGu2n2C5BoeHHbcDO1bmoYaI4/viewform"></a>
 </main>
 <script>
   // Dans le navigateur intégré d'Instagram (ou Facebook), les liens TestFlight et Google peuvent échouer :
@@ -74,7 +56,6 @@
     if (ios && inApp) {
       document.getElementById("tf-alt").href = "x-safari-https://testflight.apple.com/join/" + code;
       document.getElementById("form").href = "x-safari-https://docs.google.com/forms/d/1FH0D1ZNeD8JA9bTR-kwGu2n2C5BoeHHbcDO1bmoYaI4/viewform";
-      document.getElementById("tip").hidden = false;
     } else {
       document.getElementById("tf-alt").hidden = true;
     }
