@@ -94,9 +94,40 @@ test("export partiel : refusé, rien n'est enregistré", async () => {
   const core = loadCore();
   await importFiles(core, [zipOf(names("ami", 0, 100), { date: JAN })]);
   const before = plain(core.state);
-  // Un export « programmé » ne contient que les nouveaux abonnés : ici 30 au lieu de 100.
-  await assert.rejects(importFiles(core, [zipOf(names("ami", 0, 30), { date: FEB })]), /export partiel/);
+  // Un export « programmé » ne contient que les nouveaux abonnés : ici 30 nouveaux au lieu des 100.
+  await assert.rejects(importFiles(core, [zipOf(names("ami", 100, 130), { date: FEB })]), (e) => /export partiel/.test(e.message) && !e.bigDrop);
   assert.deepStrictEqual(plain(core.state), before);
+});
+
+// FOU-181 : une vraie grosse baisse (abonnés retirés) bloquait tous les imports suivants, pour toujours.
+test("grosse baisse réelle : Zieuton demande, puis importe si on confirme", async () => {
+  const core = loadCore();
+  await importFiles(core, [zipOf(names("ami", 0, 100), { date: JAN })]);
+  const before = plain(core.state);
+  const ex = await core.readExport([zipOf(names("ami", 0, 30), { date: FEB })]);
+  await assert.rejects(core.recordSnapshot(ex.followers, ex.following, ex.date.toISOString(), ex.source), (e) => e.bigDrop === true && /importer quand même/.test(e.message));
+  assert.deepStrictEqual(plain(core.state), before, "rien d'enregistré avant la confirmation");
+  const r = await core.recordSnapshot(ex.followers, ex.following, ex.date.toISOString(), ex.source, { bigDrop: true });
+  assert.equal(r.status, "ok");
+  assert.equal(r.unfollows.length, 70);
+  assert.equal(core.state.snapshots.length, 2);
+});
+
+test("grosse baisse d'un petit compte (25 → 8) : la confirmation est aussi proposée", async () => {
+  const core = loadCore();
+  await importFiles(core, [zipOf(names("ami", 0, 25), { date: JAN })]);
+  const ex = await core.readExport([zipOf(names("ami", 0, 8), { date: FEB })]);
+  await assert.rejects(core.recordSnapshot(ex.followers, ex.following, ex.date.toISOString(), ex.source), (e) => e.bigDrop === true);
+  const r = await core.recordSnapshot(ex.followers, ex.following, ex.date.toISOString(), ex.source, { bigDrop: true });
+  assert.equal(r.unfollows.length, 17);
+});
+
+test("grosse baisse : la confirmation n'est pas proposée pour un export surtout fait de nouveaux abonnés", async () => {
+  const core = loadCore();
+  await importFiles(core, [zipOf(names("ami", 0, 100), { date: JAN })]);
+  // 30 abonnés dont 20 nouveaux : export partiel, pas de bouton.
+  const mix = [...names("ami", 0, 10), ...names("ami", 100, 120)];
+  await assert.rejects(importFiles(core, [zipOf(mix, { date: FEB })]), (e) => /export partiel/.test(e.message) && !e.bigDrop);
 });
 
 test("export partiel : une vraie baisse modérée (moins de la moitié partie) est acceptée", async () => {
@@ -107,6 +138,29 @@ test("export partiel : une vraie baisse modérée (moins de la moitié partie) e
 });
 
 // ---------- Autre compte Instagram ----------
+// FOU-182 : un compte qui grandit vite avait une empreinte trop différente et était pris pour un autre compte, pour toujours.
+test("compte qui grandit vite (×3) : reconnu comme le même compte dans l'app", async () => {
+  const core = loadCore();
+  core.lock(true);
+  const avant = names("moi_ami", 0, 1000);
+  await importFiles(core, [zipOf(avant, { date: JAN })]);
+  core.remember(avant);
+  const r = await importFiles(core, [zipOf([...names("moi_ami", 50, 1000), ...names("nouveau", 0, 2000)], { date: FEB })]);
+  assert.equal(r.status, "ok");
+  assert.equal(r.unfollows.length, 50);
+  assert.equal(r.follows.length, 2000);
+});
+
+test("autre compte qui partage un tiers de mes abonnés : toujours refusé", async () => {
+  const core = loadCore();
+  core.lock(true);
+  const moi = names("moi_ami", 0, 300);
+  await importFiles(core, [zipOf(moi, { date: JAN })]);
+  core.remember(moi);
+  const err = await importFiles(core, [zipOf([...names("moi_ami", 0, 100), ...names("pote_ami", 0, 400)], { date: FEB })]).catch((e) => e);
+  assert.match(err.message, /autre compte Instagram/);
+});
+
 test("export d'un autre compte : refusé dans l'app, avec la proposition d'ajouter le compte", async () => {
   const core = loadCore();
   core.lock(true);

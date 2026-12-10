@@ -398,3 +398,108 @@ test("deux imports à la même date : « Supprimer le dernier import » ne touch
   assert.equal(r.same, true, "la liste revient exactement à celle de l'import d'avant");
   await page.close();
 });
+
+// FOU-181 : une vraie grosse baisse (abonnés retirés à la main) bloquait tous les imports suivants, pour toujours.
+test("grosse baisse réelle : bouton « Oui, importer quand même », puis import fait", async () => {
+  const page = await open();
+  await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["g" + i] = 1600000000 - i; return f; };
+    // 1er import par le vrai chemin : l'empreinte du compte est enregistrée (verrou « un compte par téléphone » de l'app).
+    pending = { followers: mk(100), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    pending = { followers: mk(30), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    await commit("2026-11-20T10:00:00.000Z");
+  });
+  const r1 = await page.evaluate(() => ({ force: !$("pv-force").hidden, err: $("pv-err").textContent, snaps: state.snapshots.length }));
+  assert.equal(r1.force, true, "bouton de confirmation affiché");
+  assert.match(r1.err, /plus de la moitié en moins/);
+  assert.equal(r1.snaps, 1, "rien d'enregistré avant la confirmation");
+  await page.click("#pv-force");
+  await page.waitForFunction(() => state.snapshots.length === 2);
+  const r2 = await page.evaluate(() => ({ unf: state.snapshots[1].unfollows, force: $("pv-force").hidden }));
+  assert.equal(r2.unf, 70, "importé dans le même compte (pas pris pour un autre compte Instagram)");
+  assert.equal(r2.force, true, "bouton caché après l'import");
+  await page.close();
+});
+
+// FOU-182 : un compte qui triple ses abonnés était pris pour un autre compte Instagram, à chaque export, pour toujours.
+test("compte qui grandit vite : 2e import accepté par le vrai chemin de l'app", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (n) => { const f = {}; for (let i = 0; i < n; i++) f["user_" + i] = 1600000000 - i; return f; };
+    pending = { followers: mk(200), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    pending = { followers: mk(1000), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    await commit("2026-11-20T10:00:00.000Z");
+    return { snaps: state.snapshots.length, follows: state.snapshots.at(-1).follows };
+  });
+  assert.equal(r.snaps, 2, "pas pris pour un autre compte");
+  assert.equal(r.follows, 800);
+  await page.close();
+});
+
+// FOU-182 : l'export d'un autre compte du téléphone qui a grandi proposait « Ajouter ce compte » (son propre compte en double,
+// avec un 2e Plus) au lieu de « Passer sur ce compte ».
+test("export d'un compte du téléphone qui a grandi : « Passer sur ce compte », puis import", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (p, n) => { const f = {}; for (let i = 0; i < n; i++) f[p + i] = 1600000000 - i; return f; };
+    pending = { followers: mk("v", 200), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    await addAccount();
+    prefs.plusSlots = { "2": "fr.zyeuto.plus2.an" };
+    pending = { followers: mk("m", 100), following: null, date: new Date("2026-11-02T10:00:00Z"), source: "m.zip" };
+    await commit("2026-11-02T10:00:00.000Z");
+    pending = { followers: mk("v", 1000), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    await commit("2026-11-20T10:00:00.000Z");
+    return { btn: $("pv-add").hidden ? "" : $("pv-add").textContent, known: $("pv-add").dataset.known };
+  });
+  assert.equal(r.btn, "Passer sur ce compte");
+  assert.equal(r.known, "a1");
+  await page.click("#pv-add");
+  await page.waitForFunction(() => prefs.acctCur === "a1" && state.snapshots.length === 2);
+  await page.close();
+});
+
+// FOU-183 : deux appuis rapides sur « Enregistrer » : le 2e import, parti de l'historique d'avant le 1er, échouait et remettait
+// cet ancien historique en place. L'import annoncé « Importé : … » était perdu.
+test("deux appuis rapides sur « Enregistrer » : l'import est gardé, une seule fois", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    const mk = (a, n) => { const f = {}; for (let i = a; i < n; i++) f["u" + i] = 1600000000 - i; return f; };
+    pending = { followers: mk(0, 100), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a.zip" };
+    await commit("2026-11-01T10:00:00.000Z");
+    pending = { followers: mk(5, 110), following: null, date: new Date("2026-11-20T10:00:00Z"), source: "b.zip" };
+    openSheet("confirm"); $("save").disabled = false;
+    $("save").click(); $("save").click();
+    await new Promise((res) => setTimeout(res, 1500));
+    return { snaps: state.snapshots.length, unf: state.snapshots.at(-1).unfollows };
+  });
+  assert.equal(r.snaps, 2, "l'import est gardé, une seule fois");
+  assert.equal(r.unf, 5);
+  await page.close();
+});
+
+// FOU-184 : supprimer un compte ajouté dont la demande d'export était en cours : l'app la suivait encore (rappels, « ton
+// export est prêt ») pendant 4 jours, pour un compte qui n'existe plus.
+test("supprimer un compte avec une demande d'export en cours : l'app arrête de la suivre", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    window.__sent = [];
+    window.webkit.messageHandlers.zyeuto.postMessage = (m) => window.__sent.push(m);
+    const mk = (p, n) => { const f = {}; for (let i = 0; i < n; i++) f[p + i] = 1600000000 - i; return f; };
+    pending = { followers: mk("v", 200), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a" };
+    await commit("2026-11-01T10:00:00.000Z");
+    await addAccount(); prefs.plusSlots = { "2": "fr.zyeuto.plus2.an" };
+    pending = { followers: mk("m", 100), following: null, date: new Date("2026-11-02T10:00:00Z"), source: "m" };
+    await commit("2026-11-02T10:00:00.000Z");
+    prefs.requestedAt = new Date(Date.now() - 3600e3).toISOString(); prefs.requestAcct = prefs.acctCur; savePrefs();
+    prefs.plusSlots = {};
+    await deleteAccount();
+    return { req: prefs.requestedAt || "", acct: prefs.requestAcct || "", ended: window.__sent.filter((m) => m.type === "exportEnded" && m.reason === "cleared" && m.acct === "a2").length };
+  });
+  assert.equal(r.ended, 1, "l'app est prévenue : plus de rappels pour ce compte");
+  assert.equal(r.req, "");
+  assert.equal(r.acct, "");
+  await page.close();
+});
