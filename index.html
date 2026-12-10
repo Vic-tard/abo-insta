@@ -6535,7 +6535,9 @@ $("asked-go").addEventListener("click", closeAsked);
 // Après le tout premier import : ce que ça veut dire, et la suite.
 function openFirst(n) {
   $("first-av").innerHTML = bbMini("p08");
-  $("first-n").innerHTML = `${nf(n)} abonnés enregistrés aujourd'hui.`;
+  // Simulateur (10 déc.) : un export ancien importé en premier disait « aujourd'hui » alors que l'accueil dit « Au 1 nov. ».
+  const at = state.snapshots.length ? new Date(state.snapshots[state.snapshots.length - 1].takenAt) : new Date();
+  $("first-n").innerHTML = at.toDateString() === new Date().toDateString() ? `${nf(n)} abonnés enregistrés aujourd'hui.` : `${nf(n)} abonnés enregistrés, au ${fmtDate(at)}.`;
   $("first-notback").hidden = !state.following;
   $("first").hidden = false;
 }
@@ -7295,7 +7297,7 @@ function renderGuided() {
 }
 // Mise à jour automatique : quand on revient sur l'app, si une nouvelle version est en ligne, on recharge
 // (l'historique et la progression sont gardés sur le téléphone, rien n'est perdu).
-const BUILD = "2026-12-10-1505";
+const BUILD = "2026-12-10-1600";
 let updChecked = 0;
 
 // ---------- App iPhone : fichier reçu par « Partager → Zieuton » ----------
@@ -7545,7 +7547,7 @@ function closePlus() {
   $("plus").hidden = true;
   clearTimeout(plusLiveTimer); plusAsking = false;
   // Fenêtre fermée sans acheter : le fichier en attente n'est pas importé.
-  if (plusWaiting && !hasPlus()) { plusWaiting = null; toast(guestAcct() ? "Pas d'import : ce compte a besoin de son propre Plus." : "Pas d'import cette fois. Ta prochaine mise à jour gratuite arrive bientôt.", false); }
+  if (plusWaiting && !hasPlus()) { plusWaiting = null; toast(guestAcct() ? "Pas d'import : ce compte a besoin de son propre Plus." : (nextFreeAt() ? `Pas d'import cette fois. Ta prochaine mise à jour gratuite : dans ${freeLeft(nextFreeAt())}.` : "Pas d'import cette fois."), false); }
 }
 function renderPlusMini() {
   $("plus-mini").hidden = !storeApp();
