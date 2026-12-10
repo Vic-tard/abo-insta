@@ -479,3 +479,27 @@ test("deux appuis rapides sur « Enregistrer » : l'import est gardé, une seule
   assert.equal(r.unf, 5);
   await page.close();
 });
+
+// FOU-184 : supprimer un compte ajouté dont la demande d'export était en cours : l'app la suivait encore (rappels, « ton
+// export est prêt ») pendant 4 jours, pour un compte qui n'existe plus.
+test("supprimer un compte avec une demande d'export en cours : l'app arrête de la suivre", async () => {
+  const page = await open();
+  const r = await page.evaluate(async () => {
+    window.__sent = [];
+    window.webkit.messageHandlers.zyeuto.postMessage = (m) => window.__sent.push(m);
+    const mk = (p, n) => { const f = {}; for (let i = 0; i < n; i++) f[p + i] = 1600000000 - i; return f; };
+    pending = { followers: mk("v", 200), following: null, date: new Date("2026-11-01T10:00:00Z"), source: "a" };
+    await commit("2026-11-01T10:00:00.000Z");
+    await addAccount(); prefs.plusSlots = { "2": "fr.zyeuto.plus2.an" };
+    pending = { followers: mk("m", 100), following: null, date: new Date("2026-11-02T10:00:00Z"), source: "m" };
+    await commit("2026-11-02T10:00:00.000Z");
+    prefs.requestedAt = new Date(Date.now() - 3600e3).toISOString(); prefs.requestAcct = prefs.acctCur; savePrefs();
+    prefs.plusSlots = {};
+    await deleteAccount();
+    return { req: prefs.requestedAt || "", acct: prefs.requestAcct || "", ended: window.__sent.filter((m) => m.type === "exportEnded" && m.reason === "cleared" && m.acct === "a2").length };
+  });
+  assert.equal(r.ended, 1, "l'app est prévenue : plus de rappels pour ce compte");
+  assert.equal(r.req, "");
+  assert.equal(r.acct, "");
+  await page.close();
+});

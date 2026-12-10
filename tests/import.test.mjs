@@ -113,6 +113,15 @@ test("grosse baisse réelle : Zieuton demande, puis importe si on confirme", asy
   assert.equal(core.state.snapshots.length, 2);
 });
 
+test("grosse baisse d'un petit compte (25 → 8) : la confirmation est aussi proposée", async () => {
+  const core = loadCore();
+  await importFiles(core, [zipOf(names("ami", 0, 25), { date: JAN })]);
+  const ex = await core.readExport([zipOf(names("ami", 0, 8), { date: FEB })]);
+  await assert.rejects(core.recordSnapshot(ex.followers, ex.following, ex.date.toISOString(), ex.source), (e) => e.bigDrop === true);
+  const r = await core.recordSnapshot(ex.followers, ex.following, ex.date.toISOString(), ex.source, { bigDrop: true });
+  assert.equal(r.unfollows.length, 17);
+});
+
 test("grosse baisse : la confirmation n'est pas proposée pour un export surtout fait de nouveaux abonnés", async () => {
   const core = loadCore();
   await importFiles(core, [zipOf(names("ami", 0, 100), { date: JAN })]);
